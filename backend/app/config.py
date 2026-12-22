@@ -106,6 +106,17 @@ class Settings(BaseSettings):
     def is_postgres(self) -> bool:
         return self.database_url.startswith("postgresql")
 
+    @field_validator("database_url")
+    @classmethod
+    def normalize_database_url(cls, v: str) -> str:
+        # Render / Railway / Heroku supply postgres:// or postgresql:// URLs;
+        # SQLAlchemy 2.0 + psycopg2 requires postgresql+psycopg2://
+        if v.startswith("postgres://"):
+            return "postgresql+psycopg2://" + v[len("postgres://") :]
+        if v.startswith("postgresql://"):
+            return "postgresql+psycopg2://" + v[len("postgresql://") :]
+        return v
+
     @field_validator("embedding_dimension")
     @classmethod
     def validate_embedding_dim(cls, v: int) -> int:

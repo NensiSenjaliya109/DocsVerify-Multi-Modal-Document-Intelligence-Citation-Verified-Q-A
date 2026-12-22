@@ -58,7 +58,7 @@ services:
       - key: SUPABASE_STORAGE_BUCKET
         value: documents
       - key: OCR_PROVIDER
-        value: paddleocr
+        value: tesseract
       - key: LLM_PROVIDER
         value: gemini
       - key: EMBEDDING_PROVIDER
@@ -82,6 +82,11 @@ services:
         fromDatabase:
           name: docuverify-postgres
           property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: docuverify-redis
+          type: redis
+          property: connectionString
       - key: CELERY_BROKER_URL
         fromService:
           name: docuverify-redis
@@ -101,7 +106,7 @@ services:
       - key: SUPABASE_STORAGE_BUCKET
         value: documents
       - key: OCR_PROVIDER
-        value: paddleocr
+        value: tesseract
       - key: LLM_PROVIDER
         value: gemini
       - key: EMBEDDING_PROVIDER
