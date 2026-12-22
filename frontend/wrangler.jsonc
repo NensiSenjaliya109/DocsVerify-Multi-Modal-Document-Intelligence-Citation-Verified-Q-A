@@ -1,5 +1,7 @@
 {
-  "name": "docsverify",
+  "name": "docsverify-multi-modal-document-intelligence-citation-veri",
+  "preview_urls": false,
+  "workers_dev": true,
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
