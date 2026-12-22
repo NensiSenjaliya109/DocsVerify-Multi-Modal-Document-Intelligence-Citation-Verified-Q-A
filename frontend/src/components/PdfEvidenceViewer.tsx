@@ -53,6 +53,8 @@ export const PdfEvidenceViewer: React.FC<Props> = ({
     }
     setLoading(true)
     setError(null)
+    setTotalPages(0)
+    setCanvasDims(null)
     const url = api.getDocumentPdfUrl(documentId)
     const loadingTask = pdfjsLib.getDocument(url)
     loadingTask.promise
@@ -72,7 +74,14 @@ export const PdfEvidenceViewer: React.FC<Props> = ({
       })
       .catch((err) => {
         if (cancelled) return
-        setError(`Failed to load PDF: ${err?.message || 'unknown error'}`)
+        const msg = String(err?.message || 'unknown error')
+        if (msg.toLowerCase().includes('missing pdf')) {
+          setError(
+            'This PDF could not be loaded (it may have been deleted or re-ingested with a new ID). Refresh the page and re-select the document.'
+          )
+        } else {
+          setError(`Failed to load PDF: ${msg}`)
+        }
         setLoading(false)
       })
     return () => {

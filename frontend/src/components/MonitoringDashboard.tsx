@@ -4,6 +4,14 @@ import { api } from '../api/client'
 import { MonitoringOverview } from '../types'
 import { StatusBadge } from './StatusBadge'
 
+function formatLocalTime(iso: string): string {
+  if (!iso) return ''
+  // SQLite returns UTC timestamps without a trailing 'Z'; treat naive ISO strings as UTC.
+  const hasTz = /[zZ]|[+-]\d{2}:\d{2}$/.test(iso)
+  const d = new Date(hasTz ? iso : `${iso}Z`)
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleTimeString()
+}
+
 export const MonitoringDashboard: React.FC = () => {
   const [data, setData] = useState<MonitoringOverview | null>(null)
   const [loading, setLoading] = useState(true)
@@ -148,7 +156,7 @@ export const MonitoringDashboard: React.FC = () => {
                 <div className="min-w-0">
                   <p className="text-slate-800 break-words">{log.message}</p>
                   <p className="text-[10px] text-slate-400">
-                    {log.stage || 'pipeline'} {log.page_number ? `• p.${log.page_number}` : ''} • {new Date(log.created_at).toLocaleTimeString()}
+                    {log.stage || 'pipeline'} {log.page_number ? `• p.${log.page_number}` : ''} • {formatLocalTime(log.created_at)}
                   </p>
                 </div>
               </div>

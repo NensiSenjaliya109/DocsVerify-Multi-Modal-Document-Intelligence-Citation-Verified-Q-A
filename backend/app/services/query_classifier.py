@@ -9,7 +9,7 @@ COMPARISON_TERMS = re.compile(
     re.IGNORECASE,
 )
 NUMERICAL_TERMS = re.compile(
-    r"\b(revenue|sales|income|profit|margin|expense|expenses|r&d|research and development|cost|costs|operating margin|net income|eps|earnings|total|amount|how much|percentage|ratio|figure|table|capex|cash flow|debt|assets|liabilities)\b",
+    r"\b(revenue|sales|income|profit|margin|expense|expenses|r&d|research and development|cost|costs|operating margin|net income|eps|earnings|total|amount|how much|percentage|ratio|figure|table|capex|cash flow|debt|assets|liabilities|market cap|market capitalization|capitalization|return|returns|cik|sic)\b",
     re.IGNORECASE,
 )
 SEMANTIC_TERMS = re.compile(
@@ -44,6 +44,10 @@ METRIC_KEYWORDS = [
     ("cost_of_revenue", ["cost of revenue", "cogs", "cost of sales"]),
     ("cash", ["cash", "cash equivalents"]),
     ("debt", ["total debt", "long-term debt", "debt"]),
+    ("market_cap", ["market cap", "market capitalization", "capitalization"]),
+    ("return", ["annual return", "252-day return", "60-day return", "20-day return", "post-filing return", "return"]),
+    ("cik", ["cik"]),
+    ("sic", ["sic"]),
 ]
 
 

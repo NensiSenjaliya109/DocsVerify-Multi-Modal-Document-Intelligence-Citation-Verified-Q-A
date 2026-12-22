@@ -24,9 +24,14 @@ export default function App() {
     setActiveTab('qa')
   }
 
+  const handleTabChange = (tab: ActiveTab) => {
+    refreshDocuments()
+    setActiveTab(tab)
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      <Navbar activeTab={activeTab} onTabChange={setActiveTab} documentCount={documents.length} />
+      <Navbar activeTab={activeTab} onTabChange={handleTabChange} documentCount={documents.length} />
       <main className="flex-1">
         {activeTab === 'library' && (
           <DocumentLibrary

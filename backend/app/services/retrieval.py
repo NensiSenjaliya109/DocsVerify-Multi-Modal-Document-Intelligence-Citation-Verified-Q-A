@@ -266,6 +266,10 @@ class HybridRetriever:
             "cost_of_revenue": ["cost of revenue", "cost of sales"],
             "cash": ["cash"],
             "debt": ["debt"],
+            "market_cap": ["market cap", "capitalization", "mkt_cap"],
+            "return": ["return", "ret"],
+            "cik": ["cik"],
+            "sic": ["sic"],
         }
         for m in classified.metrics:
             metric_terms.extend(mapping.get(m, [m]))

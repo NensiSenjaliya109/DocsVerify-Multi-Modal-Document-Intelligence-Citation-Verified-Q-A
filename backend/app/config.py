@@ -7,6 +7,10 @@ from typing import List
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+_DEFAULT_SQLITE_URL = f"sqlite:///{(PROJECT_ROOT / 'docuverify_local.db').as_posix()}"
+_DEFAULT_STORAGE_DIR = str(PROJECT_ROOT / "storage")
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -24,7 +28,7 @@ class Settings(BaseSettings):
     allowed_origins: str = "http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173"
 
     # Database
-    database_url: str = "sqlite:///./docuverify_local.db"
+    database_url: str = _DEFAULT_SQLITE_URL
 
     # Redis & Celery
     redis_url: str = "redis://localhost:6379/0"
@@ -35,7 +39,7 @@ class Settings(BaseSettings):
 
     # File Storage (local | supabase)
     storage_backend: str = "local"
-    storage_dir: str = "./storage"
+    storage_dir: str = _DEFAULT_STORAGE_DIR
     max_upload_size_mb: int = 50
     allowed_upload_extensions: str = ".pdf"
     supabase_url: str = ""

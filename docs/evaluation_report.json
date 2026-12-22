@@ -12,7 +12,7 @@
       "retrieval_strategy": "hybrid",
       "insufficient_evidence": false,
       "verification_passed": true,
-      "latency_ms": 67,
+      "latency_ms": 65,
       "passed": true,
       "detail": "verified_claims=6, content_match=True",
       "answer_preview": "Apex Technologies (2024) reported Total Revenue of $15,500 (FY 2024). [Apex_Technologies_10K_2024.pdf, p.2]\n\nApex Technologies (2024) reported North America Revenue of $8,990 (FY 2024). [Apex_Technologies_10K_2024.pdf, p.3]\n\nApex Technologi"
@@ -25,7 +25,7 @@
       "retrieval_strategy": "hybrid",
       "insufficient_evidence": false,
       "verification_passed": true,
-      "latency_ms": 55,
+      "latency_ms": 31,
       "passed": true,
       "detail": "verified_claims=6, content_match=True",
       "answer_preview": "Apex Technologies (2024) reported Research and Development of $2,635 (FY 2024). [Apex_Technologies_10K_2024.pdf, p.2]\n\nApex Technologies (2024) reported Operating Expenses of $4,805 (FY 2024). [Apex_Technologies_10K_2024.pdf, p.2]\n\nApex Tec"
@@ -38,7 +38,7 @@
       "retrieval_strategy": "sql",
       "insufficient_evidence": false,
       "verification_passed": true,
-      "latency_ms": 41,
+      "latency_ms": 27,
       "passed": true,
       "detail": "verified_claims=7, content_match=True",
       "answer_preview": "Apex Technologies (2024) reported Total Revenue of $15,500 (FY 2024). [Apex_Technologies_10K_2024.pdf, p.2]\n\nApex Technologies (2023) reported Total Revenue of $12,400 (FY 2023). [Apex_Technologies_10K_2024.pdf, p.2]\n\nApex Technologies (202"
@@ -51,7 +51,7 @@
       "retrieval_strategy": "sql",
       "insufficient_evidence": false,
       "verification_passed": true,
-      "latency_ms": 41,
+      "latency_ms": 27,
       "passed": true,
       "detail": "verified_claims=6, content_match=True",
       "answer_preview": "NovaSoft Systems (2024) reported Total Revenue of $9,360 (FY 2024). [NovaSoft_Systems_10K_2024.pdf, p.2]\n\nApex Technologies (2024) reported Total Revenue of $15,500 (FY 2024). [Apex_Technologies_10K_2024.pdf, p.2]\n\nNovaSoft Systems (2024) r"
@@ -64,7 +64,7 @@
       "retrieval_strategy": "vector",
       "insufficient_evidence": false,
       "verification_passed": true,
-      "latency_ms": 32,
+      "latency_ms": 14,
       "passed": true,
       "detail": "verified_claims=4, content_match=True",
       "answer_preview": "SUPPLY CHAIN RISKS  Apex Technologies faces supply chain risks including single-source semiconductor wafer fabrication in East Asia, elevated freight rates, and lead-time volatility affecting server hardware deliveries. [Apex_Technologies_1"
@@ -77,7 +77,7 @@
       "retrieval_strategy": "vector",
       "insufficient_evidence": false,
       "verification_passed": true,
-      "latency_ms": 19,
+      "latency_ms": 17,
       "passed": true,
       "detail": "verified_claims=4, content_match=True",
       "answer_preview": "CYBERSECURITY RISKS  Cybersecurity risks for NovaSoft Systems encompass unauthorized tenant data access, software supply-chain compromise, DDoS attacks on SaaS endpoints, and third-party vendor breaches. [NovaSoft_Systems_10K_2024.pdf, p.1]"
@@ -90,7 +90,7 @@
       "retrieval_strategy": "hybrid",
       "insufficient_evidence": false,
       "verification_passed": true,
-      "latency_ms": 43,
+      "latency_ms": 36,
       "passed": true,
       "detail": "verified_claims=6, content_match=True",
       "answer_preview": "GreenGrid Energy (2024) reported Operating Expenses of $2,116 (FY 2024). [GreenGrid_Energy_10K_2024.pdf, p.2]\n\nGreenGrid Energy (2023) reported Operating Expenses of $1,840 (FY 2023). [GreenGrid_Energy_10K_2024.pdf, p.2]\n\nGreenGrid Energy ("
@@ -103,7 +103,7 @@
       "retrieval_strategy": "hybrid",
       "insufficient_evidence": false,
       "verification_passed": true,
-      "latency_ms": 57,
+      "latency_ms": 32,
       "passed": true,
       "detail": "verified_claims=7, content_match=True",
       "answer_preview": "Apex Technologies (2024) reported Operating Margin of 24.0% (FY 2024). [Apex_Technologies_10K_2024.pdf, p.2]\n\nApex Technologies (2024) reported Operating Income of $3,720 (FY 2024). [Apex_Technologies_10K_2024.pdf, p.2]\n\nApex Technologies ("
@@ -116,7 +116,7 @@
       "retrieval_strategy": "vector",
       "insufficient_evidence": false,
       "verification_passed": true,
-      "latency_ms": 28,
+      "latency_ms": 19,
       "passed": true,
       "detail": "verified_claims=4, content_match=True",
       "answer_preview": "SUPPLY CHAIN RISKS  MedCore Devices notes supply chain risks around medical-grade polymer availability, sterile packaging sterilization capacity, and single-source micro-sensor suppliers. [MedCore_Devices_10K_2024.pdf, p.1]\n\nMedCore Devices"
@@ -155,7 +155,7 @@
       "retrieval_strategy": "hybrid",
       "insufficient_evidence": true,
       "verification_passed": true,
-      "latency_ms": 3,
+      "latency_ms": 2,
       "passed": true,
       "detail": "Correctly refused insufficient/out-of-domain question",
       "answer_preview": "I cannot verify an answer to this question from the available uploaded documents. No sufficient supporting evidence was found."

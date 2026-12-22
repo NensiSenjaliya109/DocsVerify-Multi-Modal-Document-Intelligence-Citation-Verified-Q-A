@@ -1,0 +1,62 @@
+[
+  {
+    "filename": "EDGAR_C_H_ROBINSON_WORLDWIDE_INC_10K_2010.pdf",
+    "company": "C H ROBINSON WORLDWIDE INC",
+    "cik": "1043277",
+    "sic": "4731",
+    "filing_date": "2010-03-01",
+    "fiscal_year": 2010,
+    "mkt_cap": 8921328.748744965,
+    "ret": 0.004312760662287474,
+    "dataset": "jlohding/sp500-edgar-10k",
+    "dataset_url": "https://huggingface.co/datasets/jlohding/sp500-edgar-10k"
+  },
+  {
+    "filename": "EDGAR_BEMIS_CO_INC_10K_2010.pdf",
+    "company": "BEMIS CO INC",
+    "cik": "11199",
+    "sic": "2670",
+    "filing_date": "2010-03-01",
+    "fiscal_year": 2010,
+    "mkt_cap": 3203713.236038208,
+    "ret": 0.01161599438637495,
+    "dataset": "jlohding/sp500-edgar-10k",
+    "dataset_url": "https://huggingface.co/datasets/jlohding/sp500-edgar-10k"
+  },
+  {
+    "filename": "EDGAR_NATIONAL_OILWELL_VARCO_INC_10K_2010.pdf",
+    "company": "NATIONAL OILWELL VARCO INC",
+    "cik": "1021860",
+    "sic": "3533",
+    "filing_date": "2010-02-26",
+    "fiscal_year": 2010,
+    "mkt_cap": 18190152.420806885,
+    "ret": 0.006949341390281916,
+    "dataset": "jlohding/sp500-edgar-10k",
+    "dataset_url": "https://huggingface.co/datasets/jlohding/sp500-edgar-10k"
+  },
+  {
+    "filename": "EDGAR_NISOURCE_INC_DE_10K_2010.pdf",
+    "company": "NISOURCE INC/DE",
+    "cik": "1111711",
+    "sic": "4931",
+    "filing_date": "2010-02-26",
+    "fiscal_year": 2010,
+    "mkt_cap": 4157446.006706238,
+    "ret": 0.002001380082219839,
+    "dataset": "jlohding/sp500-edgar-10k",
+    "dataset_url": "https://huggingface.co/datasets/jlohding/sp500-edgar-10k"
+  },
+  {
+    "filename": "EDGAR_AVALONBAY_COMMUNITIES_INC_10K_2010.pdf",
+    "company": "AVALONBAY COMMUNITIES INC",
+    "cik": "915912",
+    "sic": "6798",
+    "filing_date": "2010-03-01",
+    "fiscal_year": 2010,
+    "mkt_cap": 6625046.714164734,
+    "ret": -0.001965070376172662,
+    "dataset": "jlohding/sp500-edgar-10k",
+    "dataset_url": "https://huggingface.co/datasets/jlohding/sp500-edgar-10k"
+  }
+]

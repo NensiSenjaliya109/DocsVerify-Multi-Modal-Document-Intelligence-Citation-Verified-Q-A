@@ -10,13 +10,31 @@ interface Props {
   initialDocumentId?: string | null
 }
 
-const SAMPLE_QUESTIONS = [
+const DEFAULT_SAMPLE_QUESTIONS = [
   'What was the revenue for 2024?',
   'What were the research and development expenses in 2024?',
   'Compare year-over-year revenue growth from 2023 to 2024',
   'What are the main supply chain risks?',
   'Summarize cybersecurity risks',
   'What is the operating margin for 2024?',
+  'What was the weather in Tokyo yesterday?',
+]
+
+const EDGAR_2010_SAMPLE_QUESTIONS = [
+  'What is the business overview?',
+  'What are the main risk factors?',
+  'What was the market capitalization?',
+  'What was the annual return and 252-day return?',
+  'What is the CIK and SIC code?',
+  'What was the revenue in 2024?',
+  'What was the weather in Tokyo yesterday?',
+]
+
+const GENERIC_SAMPLE_QUESTIONS = [
+  'Summarize the key details of this document',
+  'What organization or person is mentioned?',
+  'What dates or milestones appear in this document?',
+  'What was the revenue in 2024?',
   'What was the weather in Tokyo yesterday?',
 ]
 
@@ -34,6 +52,24 @@ export const QAWorkspace: React.FC<Props> = ({ documents, initialDocumentId }) =
   const [viewerDocName, setViewerDocName] = useState<string>('')
   const [viewerPage, setViewerPage] = useState<number>(1)
   const [activeCitation, setActiveCitation] = useState<CitationItem | null>(null)
+
+  const selectedDoc = documents.find((d) => d.id === filterDocId)
+  const isEdgarFiling = Boolean(
+    selectedDoc &&
+      (selectedDoc.document_type === 'SEC-10K' ||
+        selectedDoc.original_filename.toUpperCase().startsWith('EDGAR_'))
+  )
+  const isSample2024Filing = Boolean(
+    selectedDoc &&
+      (selectedDoc.document_type === '10-K' || selectedDoc.fiscal_year === 2024)
+  )
+  const sampleQuestions = !selectedDoc
+    ? DEFAULT_SAMPLE_QUESTIONS
+    : isEdgarFiling
+    ? EDGAR_2010_SAMPLE_QUESTIONS
+    : isSample2024Filing
+    ? DEFAULT_SAMPLE_QUESTIONS
+    : GENERIC_SAMPLE_QUESTIONS
 
   const handleAsk = async (qOverride?: string) => {
     const q = (qOverride ?? question).trim()
@@ -93,7 +129,7 @@ export const QAWorkspace: React.FC<Props> = ({ documents, initialDocumentId }) =
         </div>
 
         {/* RIGHT: Q&A Interface */}
-        <div className="flex flex-col h-full min-h-0 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="flex flex-col h-full min-h-0 min-w-0 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="p-4 border-b border-slate-200 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
@@ -101,15 +137,21 @@ export const QAWorkspace: React.FC<Props> = ({ documents, initialDocumentId }) =
                 Citation-Verified Q&A
               </h2>
               <select
-                value={filterDocId}
+                value={documents.some((d) => d.id === filterDocId) ? filterDocId : ''}
                 onChange={(e) => {
-                  setFilterDocId(e.target.value)
-                  if (e.target.value) {
-                    setViewerDocId(e.target.value)
+                  const newId = e.target.value
+                  setFilterDocId(newId)
+                  setActiveCitation(null)
+                  setResult(null)
+                  setError(null)
+                  if (newId) {
+                    const chosen = documents.find((d) => d.id === newId)
+                    setViewerDocId(newId)
+                    setViewerDocName(chosen?.original_filename || '')
                     setViewerPage(1)
                   }
                 }}
-                className="text-xs border border-slate-300 rounded-md px-2 py-1 text-slate-700 max-w-[220px]"
+                className="text-xs border border-slate-300 rounded-md px-2 py-1 text-slate-700 max-w-[260px]"
               >
                 <option value="">All uploaded documents</option>
                 {documents.map((d) => (
@@ -145,7 +187,7 @@ export const QAWorkspace: React.FC<Props> = ({ documents, initialDocumentId }) =
             </form>
 
             <div className="flex flex-wrap gap-1.5">
-              {SAMPLE_QUESTIONS.map((sq) => (
+              {sampleQuestions.map((sq) => (
                 <button
                   key={sq}
                   type="button"
