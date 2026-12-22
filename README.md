@@ -2,6 +2,11 @@
 
 > A full-stack web application that reads complex, multi-page PDF documents (including multi-column layouts, tables, charts/figures, and scanned pages), stores structured and searchable data, and answers questions with **verified, clickable citations** that jump straight to the exact page and highlight the supporting evidence.
 
+## Live Demo
+
+- **Frontend (Cloudflare Workers):** https://docsverify-multi-modal-document-intelligence-citation-veri.nensisenjaliya66.workers.dev
+- **Backend & Database:** Render (FastAPI) + Supabase (PostgreSQL with `pgvector` + private Storage)
+
 ---
 
 ## 1. Project Overview & Problem Statement
