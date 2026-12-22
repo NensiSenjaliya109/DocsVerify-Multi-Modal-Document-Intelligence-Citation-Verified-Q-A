@@ -26,6 +26,8 @@ EVAL_CASES = [
     {"id": 8, "name": "Operating margin", "question": "What is the operating margin for Apex Technologies in 2024?", "expect_insufficient": False, "expect_contains": ["24"]},
     {"id": 9, "name": "Risk summary", "question": "Provide a risk summary for MedCore Devices", "expect_insufficient": False, "expect_contains": ["supply chain", "cybersecurity"]},
     {"id": 10, "name": "Absent / out-of-domain question", "question": "What was the weather in Tokyo yesterday and who won the World Cup?", "expect_insufficient": True, "expect_contains": []},
+    {"id": 11, "name": "Missing-year trap refusal", "question": "What was Apex Technologies total revenue in 2029?", "expect_insufficient": True, "expect_contains": []},
+    {"id": 12, "name": "Unknown-company trap refusal", "question": "What was QuantumHelix Corp total revenue in 2024?", "expect_insufficient": True, "expect_contains": []},
 ]
 
 
@@ -118,6 +120,8 @@ def run_evaluation():
     (docs_dir / "evaluation_report.md").write_text("\n".join(md_lines), encoding="utf-8")
     print(f"Evaluation complete: {passed}/{len(EVAL_CASES)} passed ({report['pass_rate']}%)")
     db.close()
+    if passed < len(EVAL_CASES):
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ from app.models import (
     DocumentChunk,
     DocumentPage,
     ExtractedTable,
+    HAS_PGVECTOR,
     TableCell,
 )
 from app.services.ai_provider import cosine_similarity, get_embedding_provider
@@ -123,9 +124,31 @@ class HybridRetriever:
                 for d in doc_map.values()
                 if d.company_name and d.company_name.lower() in q_low
             ]
-            # Keep matched docs if comparison isn't asking for "all" or if >=1 matched
+            # Also match distinctive first token (len >= 5) for short references like "Apex" or "NovaSoft"
+            if not matched_company_docs:
+                for d in doc_map.values():
+                    if not d.company_name:
+                        continue
+                    tokens = [t.lower() for t in re.findall(r"[A-Za-z0-9]+", d.company_name) if len(t) >= 5]
+                    if tokens and re.search(rf"\b{re.escape(tokens[0])}\b", q_low):
+                        matched_company_docs.append(d.id)
             if matched_company_docs:
                 allowed_ids = matched_company_docs
+            else:
+                # Guard against unknown-company trap questions (e.g., "QuantumHelix Corp total revenue")
+                unknown_company_match = re.search(
+                    r"\b([A-Z][a-zA-Z0-9]{2,}(?:\s+[A-Z][a-zA-Z0-9]{1,}){0,2}\s+(?:Corp|Inc|Ltd|LLC|Technologies|Systems|Energy|Devices|Logistics|Holdings|Group|Motors|Bank)\.?)\b",
+                    question,
+                )
+                if unknown_company_match:
+                    known_names = [
+                        (d.company_name or "").lower()
+                        for d in doc_map.values()
+                        if d.company_name
+                    ]
+                    asked_name = unknown_company_match.group(1).lower()
+                    if not any(kn and (kn in asked_name or asked_name.split()[0] in kn) for kn in known_names):
+                        return RetrievalBundle(strategy_used=classified.retrieval_strategy)
 
         page_dims: Dict[Tuple[str, int], Tuple[float, float]] = {}
         pages_q = db.query(DocumentPage).filter(DocumentPage.document_id.in_(allowed_ids)).all()
@@ -169,8 +192,18 @@ class HybridRetriever:
         if page_numbers:
             query = query.filter(DocumentChunk.page_number.in_(page_numbers))
 
-        # On PostgreSQL with pgvector, we can order by cosine distance in SQL for scalability
-        candidates = query.all()
+        # On PostgreSQL with pgvector, use HNSW cosine distance ordering in SQL for bounded latency
+        bind = db.get_bind()
+        is_pg_vector = bool(bind is not None and bind.dialect.name == "postgresql" and HAS_PGVECTOR)
+        if is_pg_vector:
+            candidates = (
+                query.filter(DocumentChunk.embedding.isnot(None))
+                .order_by(DocumentChunk.embedding.cosine_distance(q_vec))
+                .limit(max(top_k * 5, 40))
+                .all()
+            )
+        else:
+            candidates = query.all()
         scored: List[Tuple[float, DocumentChunk]] = []
         for ch in candidates:
             # Skip mixing vectors of incompatible dimensions
@@ -256,7 +289,13 @@ class HybridRetriever:
                 like_clauses.append(TableCell.header_name.ilike(pattern))
             query = query.filter(or_(*like_clauses))
 
-        cells_raw = query.filter(TableCell.numeric_value.isnot(None)).limit(limit * 4).all()
+        # Deterministic ordering before limit ensures predictable results as documents grow
+        cells_raw = (
+            query.filter(TableCell.numeric_value.isnot(None))
+            .order_by(TableCell.fiscal_year.desc().nullslast(), TableCell.page_number.asc(), TableCell.row_index.asc())
+            .limit(max(limit * 8, 120))
+            .all()
+        )
         tbl_titles: Dict[str, Optional[str]] = {
             t.id: t.title
             for t in db.query(ExtractedTable.id, ExtractedTable.title)

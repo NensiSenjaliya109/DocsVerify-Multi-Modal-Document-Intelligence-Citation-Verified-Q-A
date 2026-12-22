@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
-from app.models import Citation, Document, DocumentPage
+from app.models import Citation, Document, DocumentPage, TableCell
 
 
 NUM_TOKEN_RE = re.compile(r"\$?\s*-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?")
@@ -72,6 +72,8 @@ class CitationVerifier:
         calculation_result: Optional[float] = None,
         calculation_method: Optional[str] = None,
         input_values: Optional[List[float]] = None,
+        source_type: Optional[str] = None,
+        cell_id: Optional[str] = None,
     ) -> VerificationResult:
         # 1. Verify document & page exist
         doc = db.query(Document).filter_by(id=document_id).first()
@@ -104,8 +106,18 @@ class CitationVerifier:
         ev_tokens = _content_tokens(evidence_text)
         page_tokens = _content_tokens(page_text_low)
         ev_in_page_ratio = (len(ev_tokens & page_tokens) / len(ev_tokens)) if ev_tokens else 1.0
-        # For table cells, raw text may be formatted differently in pdfplumber vs PyMuPDF
-        if ev_tokens and ev_in_page_ratio < 0.35:
+        # For structured table cells, verify directly against persisted TableCell row/page provenance
+        cell_verified_in_db = False
+        if source_type == "cell" and cell_id:
+            cell_obj = (
+                db.query(TableCell)
+                .filter_by(id=cell_id, document_id=document_id, page_number=page_number)
+                .first()
+            )
+            if cell_obj and cell_obj.raw_value and cell_obj.raw_value.strip() in evidence_text:
+                cell_verified_in_db = True
+                ev_in_page_ratio = max(ev_in_page_ratio, 1.0)
+        if not cell_verified_in_db and ev_tokens and ev_in_page_ratio < 0.35:
             return VerificationResult(
                 verified=False,
                 status="rejected",

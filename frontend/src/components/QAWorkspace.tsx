@@ -24,6 +24,9 @@ export const QAWorkspace: React.FC<Props> = ({ documents, initialDocumentId }) =
   const [question, setQuestion] = useState('')
   const [filterDocId, setFilterDocId] = useState<string>(initialDocumentId || '')
   const [loading, setLoading] = useState(false)
+  const [streamStage, setStreamStage] = useState<string>('')
+  const [streamingText, setStreamingText] = useState<string>('')
+  const [streamingCitations, setStreamingCitations] = useState<CitationItem[]>([])
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<AskResponse | null>(null)
 
@@ -37,18 +40,34 @@ export const QAWorkspace: React.FC<Props> = ({ documents, initialDocumentId }) =
     if (!q) return
     setLoading(true)
     setError(null)
+    setResult(null)
+    setStreamStage('Starting query...')
+    setStreamingText('')
+    setStreamingCitations([])
     try {
-      const res = await api.askQuestion(q, filterDocId ? [filterDocId] : undefined)
-      setResult(res)
-      if (res.citations.length > 0) {
-        selectCitation(res.citations[0])
-      } else {
-        setActiveCitation(null)
+      const streamed = await api.askQuestionStream(q, filterDocId ? [filterDocId] : undefined, {
+        onStatus: (_stage, msg) => setStreamStage(msg),
+        onToken: (text) => setStreamingText((prev) => prev + text),
+        onCitation: (cit) => setStreamingCitations((prev) => [...prev, cit]),
+        onDone: (res) => {
+          setResult(res)
+          if (res.citations.length > 0) {
+            selectCitation(res.citations[0])
+          } else {
+            setActiveCitation(null)
+          }
+        },
+      })
+      if (!streamed) {
+        const res = await api.askQuestion(q, filterDocId ? [filterDocId] : undefined)
+        setResult(res)
+        if (res.citations.length > 0) selectCitation(res.citations[0])
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Question failed.')
     } finally {
       setLoading(false)
+      setStreamStage('')
     }
   }
 
@@ -150,6 +169,26 @@ export const QAWorkspace: React.FC<Props> = ({ documents, initialDocumentId }) =
               </div>
             )}
 
+            {loading && (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 text-xs text-brand-700 bg-brand-50 border border-brand-200 rounded-lg px-3 py-2">
+                  <Sparkles className="w-3.5 h-3.5 animate-pulse shrink-0" />
+                  <span>{streamStage || 'Verifying evidence...'}</span>
+                </div>
+                {streamingText && (
+                  <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 leading-relaxed whitespace-pre-wrap">
+                    {streamingText}
+                    <span className="inline-block w-1.5 h-3.5 bg-brand-500 ml-0.5 animate-pulse align-middle" />
+                  </div>
+                )}
+                {streamingCitations.length > 0 && (
+                  <p className="text-[11px] text-slate-500">
+                    Verified {streamingCitations.length} citation{streamingCitations.length === 1 ? '' : 's'}…
+                  </p>
+                )}
+              </div>
+            )}
+
             {!result && !loading && (
               <div className="h-full flex flex-col items-center justify-center text-slate-400 text-center py-12">
                 <FileText className="w-9 h-9 mb-2 opacity-60" />
@@ -195,6 +234,13 @@ export const QAWorkspace: React.FC<Props> = ({ documents, initialDocumentId }) =
                     result.answer
                   )}
                 </div>
+
+                {/* Rejected claims transparency banner */}
+                {Number(result.verification_summary?.rejected_claims || 0) > 0 && (
+                  <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                    <strong>{String(result.verification_summary.rejected_claims)}</strong> unsupported claim(s) were automatically rejected during citation verification.
+                  </div>
+                )}
 
                 {/* Calculations Audit */}
                 {result.calculations.length > 0 && (

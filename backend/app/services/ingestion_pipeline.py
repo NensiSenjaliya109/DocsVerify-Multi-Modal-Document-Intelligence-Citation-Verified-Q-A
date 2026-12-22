@@ -187,7 +187,10 @@ class IngestionPipeline:
         pages_to_run = [p for p in pages_to_run if 1 <= p <= page_count]
         stages_to_run: Set[str] = set(target_stages) if target_stages else set(PAGE_STAGES)
 
-        warnings_collected: List[str] = list(doc.warnings or [])
+        warnings_collected: List[str] = [] if not target_pages else [
+            w for w in (doc.warnings or [])
+            if not any(f"page {p}" in w.lower() or f"p.{p}" in w.lower() for p in pages_to_run)
+        ]
         failed_page_nums: Set[int] = set()
         total_tokens = doc.total_tokens_used or 0
 
@@ -291,7 +294,19 @@ class IngestionPipeline:
         all_pages = db.query(DocumentPage).filter_by(document_id=document_id).all()
         failed_total = sum(1 for p in all_pages if p.status == "failed")
         warning_total = sum(1 for p in all_pages if p.needs_review or (p.warnings and len(p.warnings) > 0))
-        unique_warnings = list(dict.fromkeys(warnings_collected))[:50]
+        failed_cp_total = (
+            db.query(ProcessingCheckpoint)
+            .filter_by(document_id=document_id, status="failed")
+            .count()
+        )
+        # Merge remaining page-level and table-level warnings so fixed pages don't leave stale warnings
+        db_page_warnings = [w for p in all_pages for w in (p.warnings or [])]
+        db_table_warnings = [
+            w
+            for t in db.query(ExtractedTable).filter_by(document_id=document_id).all()
+            for w in (t.warnings or [])
+        ]
+        unique_warnings = list(dict.fromkeys(warnings_collected + db_page_warnings + db_table_warnings))[:50]
 
         doc.total_tokens_used = total_tokens
         doc.processing_duration_ms = (doc.processing_duration_ms or 0) + duration_ms
@@ -307,21 +322,27 @@ class IngestionPipeline:
             doc.current_stage = "failed"
             doc.error_message = f"{failed_total} page(s) failed during ingestion."
             job.error_message = doc.error_message
-        elif failed_total > 0:
+        elif failed_total > 0 or failed_cp_total > 0:
             doc.status = "completed_with_warnings"
             job.status = "completed_with_warnings"
             doc.current_stage = "partial_complete"
-            doc.error_message = f"{failed_total} page(s) failed and can be retried."
+            doc.progress_percent = round(min(99.0, (job.processed_pages / max(1, page_count)) * 100.0), 1)
+            if failed_total > 0:
+                doc.error_message = f"{failed_total} page(s) failed and can be retried."
+            else:
+                doc.error_message = f"{failed_cp_total} stage checkpoint(s) failed and can be retried."
         elif unique_warnings or warning_total > 0:
             doc.status = "completed_with_warnings"
             job.status = "completed_with_warnings"
             doc.current_stage = "completed"
             doc.progress_percent = 100.0
+            doc.error_message = None
         else:
             doc.status = "completed"
             job.status = "completed"
             doc.current_stage = "completed"
             doc.progress_percent = 100.0
+            doc.error_message = None
 
         job.current_stage = doc.current_stage
         job.summary_json = {

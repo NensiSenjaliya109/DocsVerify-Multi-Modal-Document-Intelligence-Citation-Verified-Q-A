@@ -7,6 +7,7 @@ Tracks API usage, tokens, latency, failures, and retries with exponential backof
 import hashlib
 import json
 import math
+import random
 import re
 import time
 from abc import ABC, abstractmethod
@@ -159,9 +160,16 @@ class GeminiAIProvider(BaseAIProvider):
         from google import genai
         self._client = genai.Client(api_key=self.api_key)
 
-    def _sleep_backoff(self, attempt: int) -> None:
-        delay = self.base_delay * (2 ** attempt)
-        time.sleep(min(delay, 20.0))
+    def _sleep_backoff(self, attempt: int, is_rate_limit: bool = False) -> None:
+        base = self.base_delay * (2.5 if is_rate_limit else 1.0)
+        delay = base * (2 ** attempt)
+        jitter = random.uniform(0.0, 0.4 * self.base_delay)
+        time.sleep(min(delay + jitter, 30.0))
+
+    @staticmethod
+    def _is_rate_limit_error(exc: Exception) -> bool:
+        msg = str(exc).lower()
+        return any(tok in msg for tok in ("429", "resource_exhausted", "rate limit", "quota", "too many requests"))
 
     def generate(self, prompt: str, system_instruction: str = "", json_mode: bool = False) -> LLMResponse:
         last_err: Optional[Exception] = None
@@ -213,9 +221,10 @@ class GeminiAIProvider(BaseAIProvider):
                 )
             except Exception as exc:
                 last_err = exc
-                logger.warning("gemini_generate_retry", attempt=attempt, error=str(exc))
+                is_rl = self._is_rate_limit_error(exc)
+                logger.warning("gemini_generate_retry", attempt=attempt, rate_limited=is_rl, error=str(exc))
                 if attempt < self.max_retries:
-                    self._sleep_backoff(attempt)
+                    self._sleep_backoff(attempt, is_rate_limit=is_rl)
         raise RuntimeError(f"Gemini generate failed after {self.max_retries + 1} attempts: {last_err}")
 
     def embed(self, texts: List[str]) -> EmbeddingResponse:
@@ -260,9 +269,10 @@ class GeminiAIProvider(BaseAIProvider):
                 raise
             except Exception as exc:
                 last_err = exc
-                logger.warning("gemini_embed_retry", attempt=attempt, error=str(exc))
+                is_rl = self._is_rate_limit_error(exc)
+                logger.warning("gemini_embed_retry", attempt=attempt, rate_limited=is_rl, error=str(exc))
                 if attempt < self.max_retries:
-                    self._sleep_backoff(attempt)
+                    self._sleep_backoff(attempt, is_rate_limit=is_rl)
         raise RuntimeError(f"Gemini embed failed after {self.max_retries + 1} attempts: {last_err}")
 
 

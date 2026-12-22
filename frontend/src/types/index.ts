@@ -20,6 +20,7 @@ export interface DocumentSummary {
   table_count: number
   figure_count: number
   failed_page_count: number
+  failed_checkpoint_count: number
   warning_page_count: number
   created_at: string
   updated_at: string
@@ -75,6 +76,7 @@ export interface FigureDetail {
   caption?: string | null
   reference_label?: string | null
   image_path?: string | null
+  ocr_text?: string | null
   bbox?: number[] | null
   width?: number | null
   height?: number | null
@@ -181,6 +183,7 @@ export interface MonitoringOverview {
   total_api_calls: number
   total_tokens_used: number
   total_api_failures: number
+  failure_rate_percent: number
   total_retries: number
   current_rpm: number
   current_tpm: number

@@ -1,19 +1,58 @@
+# Environment & secrets
 .env
 .env.*
 !.env.example
+*.pem
+*.key
 
+# Python & virtual environments
 __pycache__/
 *.py[cod]
+*$py.class
+*.egg-info/
 .venv/
 venv/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
 
+# Node / Frontend / Playwright
 node_modules/
 dist/
+build/
 .vite/
+playwright-report/
+test-results/
+blob-report/
 
-*.log
-*.sqlite
+# Databases & local SQLite WAL/SHM files
 *.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
 
-uploads
+# Runtime storage (uploads, extracted figures, cached page images)
+storage/uploads/
+storage/figures/
+storage/pages/
+uploads/
+
+# Background workers & logs
+celerybeat-schedule*
+*.pid
+*.log
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo

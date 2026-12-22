@@ -8,9 +8,10 @@ Combines:
 - Claim-level citation verification & persistence
 """
 
+import json
 import re
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Generator, List, Optional
 
 from sqlalchemy.orm import Session
 
@@ -57,9 +58,22 @@ class QAService:
             top_k=min(top_k, self.settings.max_context_chunks),
         )
 
-        # Handle unanswerable or empty retrieval
-        if classified.question_type == "unanswerable" or (not bundle.chunks and not bundle.cells):
+        # Handle unanswerable, empty retrieval, or explicitly requested missing fiscal year
+        missing_requested_year = False
+        if classified.years:
+            found_years = {c.fiscal_year for c in bundle.cells if c.fiscal_year is not None}
+            year_strs = [str(y) for y in classified.years]
+            in_chunks = any(y_s in (ch.content or "") for ch in bundle.chunks for y_s in year_strs)
+            if not (set(classified.years) & found_years) and not in_chunks:
+                missing_requested_year = True
+
+        if classified.question_type == "unanswerable" or missing_requested_year or (not bundle.chunks and not bundle.cells):
             latency_ms = max(1, int((time.monotonic() - t0) * 1000))
+            reason = (
+                f"No evidence found for requested year(s) {classified.years}."
+                if missing_requested_year
+                else "Insufficient evidence"
+            )
             rec = QueryRecord(
                 question=question,
                 question_type="unanswerable" if classified.question_type == "unanswerable" else classified.question_type,
@@ -71,7 +85,7 @@ class QAService:
                 calculations_json=[],
                 insufficient_evidence=True,
                 verification_passed=True,  # Correctly refused
-                verification_summary={"total_claims": 0, "verified_claims": 0, "rejected_claims": 0, "reason": "Insufficient evidence"},
+                verification_summary={"total_claims": 0, "verified_claims": 0, "rejected_claims": 0, "reason": reason},
                 latency_ms=latency_ms,
                 prompt_tokens=0,
                 completion_tokens=0,
@@ -115,6 +129,8 @@ class QAService:
                 calculation_result=calc_val,
                 calculation_method=calc_method,
                 input_values=input_vals,
+                source_type=src.get("source_type"),
+                cell_id=src.get("cell_id"),
             )
 
             cit = Citation(
@@ -289,6 +305,156 @@ class QAService:
                     })
         return calcs
 
+    def _select_balanced_cells(
+        self,
+        question: str,
+        classified: Any,
+        cells: List[RetrievedCellEvidence],
+        max_cells: int = 6,
+    ) -> List[RetrievedCellEvidence]:
+        """Prioritize exact metric matches and balance across documents for cross-company comparisons."""
+        if not cells:
+            return []
+        q_low = question.lower()
+
+        def exact_bonus(c: RetrievedCellEvidence) -> float:
+            lbl = (c.row_label or "").lower()
+            bonus = 0.0
+            if "total revenue" in lbl and "revenue" in q_low and "cost" not in q_low:
+                bonus += 4.0
+            if "cost of revenue" in lbl and "cost" not in q_low:
+                bonus -= 2.0
+            if "research and development" in lbl and ("r&d" in q_low or "research" in q_low):
+                bonus += 4.0
+            if "operating margin" in lbl and "operating margin" in q_low:
+                bonus += 4.0
+            if "operating income" in lbl and ("operating margin" in q_low or "operating income" in q_low):
+                bonus += 3.0
+            if classified.years and c.fiscal_year in classified.years:
+                bonus += 2.0
+            return c.score + bonus
+
+        ranked = sorted(cells, key=exact_bonus, reverse=True)
+        if classified.question_type == "comparison":
+            # Round-robin across documents so multi-company comparisons include every company
+            by_doc: Dict[str, List[RetrievedCellEvidence]] = {}
+            for c in ranked:
+                by_doc.setdefault(c.document_id, []).append(c)
+            if len(by_doc) > 1:
+                balanced: List[RetrievedCellEvidence] = []
+                doc_lists = list(by_doc.values())
+                idx = 0
+                while len(balanced) < max_cells and any(idx < len(lst) for lst in doc_lists):
+                    for lst in doc_lists:
+                        if idx < len(lst) and len(balanced) < max_cells:
+                            balanced.append(lst[idx])
+                    idx += 1
+                return balanced
+        return ranked[:max_cells]
+
+    def ask_stream(
+        self,
+        db: Session,
+        question: str,
+        document_ids: Optional[List[str]] = None,
+        page_numbers: Optional[List[int]] = None,
+        top_k: int = 8,
+    ) -> Generator[str, None, None]:
+        """Yield Server-Sent Events (SSE) progressively as Q&A runs, verifies, and persists."""
+        def sse(event: str, data: Dict[str, Any]) -> str:
+            return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+        t0 = time.monotonic()
+        yield sse("status", {"stage": "classifying", "message": "Classifying question intent..."})
+        classified = classify_question(question)
+        yield sse("classification", {
+            "question_type": classified.question_type,
+            "retrieval_strategy": classified.retrieval_strategy,
+            "years": classified.years,
+            "metrics": classified.metrics,
+        })
+
+        yield sse("status", {"stage": "retrieving", "message": f"Running {classified.retrieval_strategy} retrieval..."})
+        # Run full verified Q&A pipeline so persisted DB state & citation verification are identical
+        rec = self.ask(
+            db=db,
+            question=question,
+            document_ids=document_ids,
+            page_numbers=page_numbers,
+            top_k=top_k,
+        )
+
+        # Emit calculations first
+        for calc in (rec.calculations_json or []):
+            yield sse("calculation", {k: v for k, v in calc.items() if k != "source_cell"})
+
+        # Stream answer progressively by paragraph/word chunks for responsive UI
+        yield sse("status", {"stage": "verifying", "message": "Streaming verified answer and citations..."})
+        words = (rec.answer or "").split(" ")
+        chunk_size = 6
+        for i in range(0, len(words), chunk_size):
+            piece = " ".join(words[i : i + chunk_size])
+            if i + chunk_size < len(words):
+                piece += " "
+            yield sse("token", {"text": piece})
+
+        # Emit each verified citation with bounding box
+        qcs = (
+            db.query(QueryCitation)
+            .filter_by(query_id=rec.id)
+            .order_by(QueryCitation.claim_index)
+            .all()
+        )
+        citations_out: List[Dict[str, Any]] = []
+        for qc in qcs:
+            cit = db.query(Citation).filter_by(id=qc.citation_id).first()
+            if cit:
+                cit_dict = {
+                    "id": cit.id,
+                    "document_id": cit.document_id,
+                    "document_name": cit.document_name,
+                    "page_number": cit.page_number,
+                    "source_type": cit.source_type,
+                    "chunk_id": cit.chunk_id,
+                    "table_id": cit.table_id,
+                    "cell_id": cit.cell_id,
+                    "figure_id": cit.figure_id,
+                    "evidence_text": cit.evidence_text,
+                    "bbox": cit.bbox,
+                    "page_width": cit.page_width,
+                    "page_height": cit.page_height,
+                    "associated_claim": cit.associated_claim,
+                    "verified": cit.verified,
+                    "verification_status": cit.verification_status,
+                    "verification_reason": cit.verification_reason,
+                    "calculation_method": cit.calculation_method,
+                    "confidence_score": cit.confidence_score,
+                }
+                citations_out.append(cit_dict)
+                yield sse("citation", cit_dict)
+
+        calcs_clean = [{k: v for k, v in c.items() if k != "source_cell"} for c in (rec.calculations_json or [])]
+        yield sse("done", {
+            "query_id": rec.id,
+            "question": rec.question,
+            "question_type": rec.question_type,
+            "retrieval_strategy": rec.retrieval_strategy,
+            "answer": rec.answer,
+            "insufficient_evidence": rec.insufficient_evidence,
+            "verification_passed": rec.verification_passed,
+            "verification_summary": rec.verification_summary or {},
+            "claims": rec.claims_json or [],
+            "calculations": calcs_clean,
+            "citations": citations_out,
+            "latency_ms": rec.latency_ms,
+            "prompt_tokens": rec.prompt_tokens,
+            "completion_tokens": rec.completion_tokens,
+            "total_tokens": rec.total_tokens,
+            "llm_provider": rec.llm_provider,
+            "llm_model": rec.llm_model,
+            "stream_elapsed_ms": max(1, int((time.monotonic() - t0) * 1000)),
+        })
+
     def _build_grounded_claims(
         self,
         question: str,
@@ -304,7 +470,8 @@ class QAService:
         llm_model_name = provider.llm_model
 
         # Add structured table cell claims first for numerical/comparison questions
-        for cell in bundle.cells[:6]:
+        selected_cells = self._select_balanced_cells(question, classified, bundle.cells, max_cells=6)
+        for cell in selected_cells:
             yr_str = f" ({cell.fiscal_year})" if cell.fiscal_year else ""
             comp = cell.company_name or cell.document_name
             claim_text = f"{comp}{yr_str} reported {cell.row_label} of {cell.raw_value} ({cell.header_name})."
@@ -372,8 +539,14 @@ class QAService:
                     s_clean = s.strip()
                     if len(s_clean) < 25:
                         continue
-                    s_words = set(re.findall(r"[a-z0-9]{3,}", s_clean.lower()))
+                    s_low = s_clean.lower()
+                    s_words = set(re.findall(r"[a-z0-9]{3,}", s_low))
                     hits = len(q_words & s_words)
+                    # Penalize generic executive-summary filler when asking for specific risks/factors
+                    if "risk" in question.lower() and any(r in s_low for r in ("supply chain risk", "cybersecurity risk", "ransomware", "shortage", "disruption", "vulnerability")):
+                        hits += 2
+                    if "delivered strong financial performance" in s_low and "risk" in question.lower():
+                        hits -= 2
                     if hits > best_hits:
                         best_hits = hits
                         best_sent = s_clean

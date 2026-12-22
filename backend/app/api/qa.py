@@ -3,6 +3,7 @@
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -64,6 +65,27 @@ def ask_question(payload: AskRequest, db: Session = Depends(get_db)):
         top_k=payload.top_k,
     )
     return _serialize_query(rec, db)
+
+
+@router.post("/ask/stream")
+def ask_question_stream(payload: AskRequest, db: Session = Depends(get_db)):
+    """Stream Q&A status, answer chunks, calculations, and verified citations via SSE."""
+    qa = QAService()
+    return StreamingResponse(
+        qa.ask_stream(
+            db=db,
+            question=payload.question,
+            document_ids=payload.document_ids,
+            page_numbers=payload.page_numbers,
+            top_k=payload.top_k,
+        ),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.get("/history", response_model=List[AskResponse])

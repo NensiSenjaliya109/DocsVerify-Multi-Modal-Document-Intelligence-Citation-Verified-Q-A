@@ -69,30 +69,53 @@ class LocalFileStorage:
                 detail=f"Unsupported file type '{ext}'. Allowed: {settings.allowed_extensions_list}",
             )
 
-        content = await upload_file.read()
-        size = len(content)
-        if size == 0:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Uploaded file is empty.",
-            )
-        if size > settings.max_upload_bytes:
-            raise HTTPException(
-                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                detail=f"File exceeds maximum allowed size of {settings.max_upload_size_mb} MB.",
-            )
-        if not validate_pdf_header(content):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid PDF file: missing %PDF- header signature.",
-            )
+        # Stream upload in 1 MB chunks to avoid loading huge PDFs into memory at once
+        hasher = hashlib.sha256()
+        size = 0
+        chunk_size = 1024 * 1024
+        temp_name = f".tmp_{uuid.uuid4().hex}.pdf"
+        temp_dest = self._ensure_within(self.uploads_dir / temp_name, self.uploads_dir)
+        header = b""
+        try:
+            with temp_dest.open("wb") as out_f:
+                while True:
+                    chunk = await upload_file.read(chunk_size)
+                    if not chunk:
+                        break
+                    if not header:
+                        header = chunk[:8]
+                    size += len(chunk)
+                    if size > settings.max_upload_bytes:
+                        raise HTTPException(
+                            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                            detail=f"File exceeds maximum allowed size of {settings.max_upload_size_mb} MB.",
+                        )
+                    hasher.update(chunk)
+                    out_f.write(chunk)
 
-        sha256 = compute_sha256(content)
-        safe_name = sanitize_filename(raw_name)
-        stored_name = f"{sha256[:16]}_{safe_name}"
-        dest = self._ensure_within(self.uploads_dir / stored_name, self.uploads_dir)
-        if not dest.exists():
-            dest.write_bytes(content)
+            if size == 0:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Uploaded file is empty.",
+                )
+            if not validate_pdf_header(header):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Invalid PDF file: missing %PDF- header signature.",
+                )
+
+            sha256 = hasher.hexdigest()
+            safe_name = sanitize_filename(raw_name)
+            stored_name = f"{sha256[:16]}_{safe_name}"
+            dest = self._ensure_within(self.uploads_dir / stored_name, self.uploads_dir)
+            if dest.exists():
+                temp_dest.unlink(missing_ok=True)
+            else:
+                temp_dest.replace(dest)
+        except Exception:
+            if temp_dest.exists():
+                temp_dest.unlink(missing_ok=True)
+            raise
 
         rel_path = f"uploads/{stored_name}"
         return safe_name, rel_path, sha256, size

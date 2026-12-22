@@ -62,6 +62,11 @@ def _to_summary(doc: Document, db: Session) -> DocumentSummary:
     table_count = db.query(ExtractedTable).filter_by(document_id=doc.id).count()
     figure_count = db.query(ExtractedFigure).filter_by(document_id=doc.id).count()
     failed_pages = db.query(DocumentPage).filter_by(document_id=doc.id, status="failed").count()
+    failed_checkpoints = (
+        db.query(ProcessingCheckpoint)
+        .filter_by(document_id=doc.id, status="failed")
+        .count()
+    )
     warning_pages = (
         db.query(DocumentPage)
         .filter(DocumentPage.document_id == doc.id, DocumentPage.needs_review.is_(True))
@@ -89,6 +94,7 @@ def _to_summary(doc: Document, db: Session) -> DocumentSummary:
         table_count=table_count,
         figure_count=figure_count,
         failed_page_count=failed_pages,
+        failed_checkpoint_count=failed_checkpoints,
         warning_page_count=warning_pages,
         created_at=doc.created_at,
         updated_at=doc.updated_at,
@@ -297,12 +303,40 @@ def get_document_logs(document_id: str, db: Session = Depends(get_db)):
     return [ProcessingLogSchema.model_validate(l) for l in logs]
 
 
+@router.get("/{document_id}/figures/{figure_id}/image")
+def get_figure_image(document_id: str, figure_id: str, db: Session = Depends(get_db)):
+    fig = db.query(ExtractedFigure).filter_by(id=figure_id, document_id=document_id).first()
+    if not fig or not fig.image_path:
+        raise HTTPException(status_code=404, detail="Figure image not found.")
+    storage = get_storage()
+    abs_path = storage.resolve_path(fig.image_path)
+    if not abs_path.exists():
+        raise HTTPException(status_code=404, detail="Figure image file missing from storage.")
+    ext = abs_path.suffix.lower().lstrip(".")
+    media_type = {
+        "png": "image/png",
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+        "webp": "image/webp",
+    }.get(ext, "application/octet-stream")
+    return FileResponse(path=str(abs_path), media_type=media_type)
+
+
 @router.delete("/{document_id}", status_code=status.HTTP_200_OK)
 def delete_document(document_id: str, db: Session = Depends(get_db)):
     doc = db.query(Document).filter_by(id=document_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found.")
     storage = get_storage()
+    # Clean up stored PDF, extracted figures, and cached scanned page images
+    figs = db.query(ExtractedFigure).filter_by(document_id=document_id).all()
+    for f in figs:
+        if f.image_path:
+            storage.delete_file(f.image_path)
+    pages = db.query(DocumentPage).filter_by(document_id=document_id).all()
+    for p in pages:
+        if p.page_image_path:
+            storage.delete_file(p.page_image_path)
     storage.delete_file(doc.file_path)
     db.delete(doc)
     db.commit()

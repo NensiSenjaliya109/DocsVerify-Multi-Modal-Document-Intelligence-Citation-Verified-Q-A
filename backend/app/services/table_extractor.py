@@ -122,6 +122,11 @@ class TableExtractor:
                     if col_count < 2:
                         continue
 
+                    # Guard against two-column prose layouts being misclassified as tables by text fallback
+                    if method == "pdfplumber_text" and self._looks_like_prose_layout(cleaned_rows):
+                        logger.debug("skipping_prose_false_table", page=page_number, table_index=idx)
+                        continue
+
                     # Normalize row lengths
                     for r in cleaned_rows:
                         while len(r) < col_count:
@@ -173,6 +178,43 @@ class TableExtractor:
             logger.warning("table_extraction_failed", page=page_number, error=str(exc))
             raise
         return results
+
+    def _looks_like_prose_layout(self, rows: List[List[str]]) -> bool:
+        """Heuristic to reject multi-column narrative prose chopped into fake columns by text fallback."""
+        non_empty = [c.strip() for r in rows for c in r if c and c.strip()]
+        if not non_empty:
+            return True
+        col_counts = [len(r) for r in rows]
+        numeric_cells = sum(1 for c in non_empty if parse_numeric_value(c)[0] is not None)
+        numeric_ratio = numeric_cells / len(non_empty)
+        avg_len = sum(len(c) for c in non_empty) / len(non_empty)
+
+        # Detect mid-word splits caused by pdfplumber text strategy slicing prose vertically
+        # e.g. ["Apex Tec", "hnologies", "Form 10-K Ann", "ual Report"]
+        split_pairs = 0
+        adjacent_pairs = 0
+        for r in rows:
+            for i in range(len(r) - 1):
+                left = (r[i] or "").strip()
+                right = (r[i + 1] or "").strip()
+                if not left or not right:
+                    continue
+                adjacent_pairs += 1
+                if left[-1].isalpha() and right[0].islower() and len(left) >= 4:
+                    split_pairs += 1
+        if adjacent_pairs >= 4 and (split_pairs / adjacent_pairs) >= 0.15:
+            return True
+
+        # Borderless tables with zero/near-zero standalone numeric cells and long joined lines are prose
+        avg_row_chars = sum(sum(len(c) for c in r if c) for r in rows) / max(1, len(rows))
+        if numeric_ratio < 0.08 and avg_row_chars > 45:
+            return True
+        if max(col_counts, default=0) <= 2 and numeric_ratio < 0.15 and avg_len > 28:
+            return True
+        long_prose_cells = sum(1 for c in non_empty if len(c) > 65 or (". " in c and numeric_ratio < 0.25))
+        if (long_prose_cells / len(non_empty)) >= 0.35 and numeric_ratio < 0.25:
+            return True
+        return False
 
     def _find_table_title(self, page: Any, table_bbox: Optional[List[float]]) -> Optional[str]:
         if not table_bbox:

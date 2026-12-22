@@ -59,7 +59,26 @@ class OCRService:
             )
 
         if self.provider == "paddleocr":
-            return self._run_paddleocr(image, page_width, page_height)
+            paddle_res = self._run_paddleocr(image, page_width, page_height)
+            if paddle_res.succeeded and paddle_res.text.strip():
+                return paddle_res
+            # Automatic fallback to Tesseract when PaddleOCR is unavailable or fails
+            tess_res = self._run_tesseract(image, page_width, page_height)
+            if tess_res.succeeded and tess_res.text.strip():
+                tess_res.warnings = [
+                    f"PaddleOCR unavailable/failed ({paddle_res.error or 'no text'}); fell back to Tesseract OCR."
+                ] + tess_res.warnings
+                return tess_res
+            # Neither succeeded: preserve both warnings explicitly (no silent data loss)
+            combined_warnings = list(dict.fromkeys(paddle_res.warnings + tess_res.warnings))
+            return OCRResult(
+                text="",
+                method="ocr_failed",
+                confidence=0.0,
+                warnings=combined_warnings,
+                error=paddle_res.error or tess_res.error or "Both PaddleOCR and Tesseract failed.",
+                succeeded=False,
+            )
         return self._run_tesseract(image, page_width, page_height)
 
     def _run_tesseract(self, image: Image.Image, page_width: float, page_height: float) -> OCRResult:

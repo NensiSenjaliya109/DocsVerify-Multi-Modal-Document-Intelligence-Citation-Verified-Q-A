@@ -28,6 +28,7 @@ class DocumentSummary(BaseModel):
     table_count: int = 0
     figure_count: int = 0
     failed_page_count: int = 0
+    failed_checkpoint_count: int = 0
     warning_page_count: int = 0
     created_at: datetime
     updated_at: datetime
@@ -263,6 +264,7 @@ class MonitoringOverviewResponse(BaseModel):
     total_api_calls: int
     total_tokens_used: int
     total_api_failures: int
+    failure_rate_percent: float = 0.0
     total_retries: int
     current_rpm: int
     current_tpm: int

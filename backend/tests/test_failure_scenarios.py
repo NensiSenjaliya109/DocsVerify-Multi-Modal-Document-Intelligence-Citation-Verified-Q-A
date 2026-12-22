@@ -142,3 +142,42 @@ def test_invalid_citation_and_wrong_number_rejected(client, sample_pdf_bytes, db
     )
     assert r4.verified is True
     assert r4.status == "verified"
+
+
+def test_prose_layout_rejected_as_false_table():
+    from app.services.table_extractor import TableExtractor
+    extractor = TableExtractor()
+    prose_rows = [
+        [
+            "Total revenue reached $1,200 million in fiscal year 2024. Supply chain risks remain elevated.",
+            "Cybersecurity risks include ransomware attacks and unauthorized access to cloud APIs.",
+        ],
+        [
+            "Operating cost factors include raw silicon and copper prices across global markets.",
+            "Management reviews all risk exposures quarterly with the audit committee.",
+        ],
+    ]
+    assert extractor._looks_like_prose_layout(prose_rows) is True
+
+    real_table = [
+        ["Line Item", "FY 2023", "FY 2024"],
+        ["Total Revenue", "$1,000", "$1,200"],
+        ["Operating Income", "$200", "$300"],
+    ]
+    assert extractor._looks_like_prose_layout(real_table) is False
+
+    # Regression: pdfplumber text strategy slicing two-column prose mid-word into fake columns
+    chopped_prose = [
+        ["GreenGrid", "Energy · Fo", "rm 10-K Ann", "ual Report (FY", "2024)"],
+        ["Item 1. Business O", "verview & Item 1A.", "Risk Factors (Two-Col", "umn Layout)", ""],
+        ["reached $10,580 m", "illion compared wit", "h $9,200 million", "telemetry, SCADA intrusi", "on attempts"],
+        ["Operating cost fact", "ors include raw sili", "con and copper", "Operating income was $", "2,116 million"],
+    ]
+    assert extractor._looks_like_prose_layout(chopped_prose) is True
+
+
+def test_worker_tasks_do_not_double_bind():
+    from app.workers import tasks
+    assert hasattr(tasks, "_execute_ingestion")
+    assert callable(tasks.ingest_document_task)
+    assert callable(tasks.retry_document_pages_task)

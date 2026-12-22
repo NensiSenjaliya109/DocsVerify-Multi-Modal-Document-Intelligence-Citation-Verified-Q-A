@@ -17,7 +17,7 @@ SEMANTIC_TERMS = re.compile(
     re.IGNORECASE,
 )
 OUT_OF_DOMAIN_TERMS = re.compile(
-    r"\b(weather|recipe|bitcoin price today|stock price tomorrow|president of|capital of|who won the|football|cricket|movie|song|poem|joke)\b",
+    r"\b(weather|recipe|bitcoin price today|stock price tomorrow|president of|capital of|who won the|world cup|football|cricket|movie|song|poem|joke|personal phone|phone number|home address|email address|social security|password)\b",
     re.IGNORECASE,
 )
 YEAR_RE = re.compile(r"\b(20\d{2}|19\d{2})\b")

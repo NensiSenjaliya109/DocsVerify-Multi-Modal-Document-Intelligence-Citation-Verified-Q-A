@@ -43,6 +43,7 @@ def get_monitoring_overview(db: Session = Depends(get_db)):
     total_api_calls = db.query(ApiUsageMetric).count()
     total_tokens_used = int(db.query(func.sum(ApiUsageMetric.total_tokens)).scalar() or 0)
     total_api_failures = db.query(ApiUsageMetric).filter(ApiUsageMetric.success.is_(False)).count()
+    failure_rate_percent = round((total_api_failures / total_api_calls) * 100.0, 2) if total_api_calls > 0 else 0.0
     total_retries = int(db.query(func.sum(ProcessingCheckpoint.retry_count)).scalar() or 0)
     failed_checkpoints_count = db.query(ProcessingCheckpoint).filter_by(status="failed").count()
 
@@ -67,6 +68,7 @@ def get_monitoring_overview(db: Session = Depends(get_db)):
         total_api_calls=total_api_calls,
         total_tokens_used=total_tokens_used,
         total_api_failures=total_api_failures,
+        failure_rate_percent=failure_rate_percent,
         total_retries=total_retries,
         current_rpm=snap.current_rpm,
         current_tpm=snap.current_tpm,

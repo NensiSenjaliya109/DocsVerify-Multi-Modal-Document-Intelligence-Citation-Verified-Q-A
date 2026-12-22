@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Eye, RotateCcw, Trash2, UploadCloud } from 'lucide-react'
 import { api } from '../api/client'
 import { DocumentSummary } from '../types'
@@ -16,8 +16,20 @@ export const DocumentLibrary: React.FC<Props> = ({ documents, onRefresh, onOpenI
   const [company, setCompany] = useState('')
   const [fiscalYear, setFiscalYear] = useState('')
   const [uploading, setUploading] = useState(false)
-  const [message, setMessage] = useState<{ text: string; type: 'ok' | 'err' } | null>(null)
+  const [message, setMessage] = useState<{ text: string; type: 'ok' | 'warn' | 'err' } | null>(null)
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null)
+
+  // Auto-poll while any document is queued or actively processing
+  useEffect(() => {
+    const hasActive = documents.some((d) => d.status === 'queued' || d.status === 'processing')
+    if (!hasActive) return
+    const timer = window.setInterval(onRefresh, 3000)
+    return () => window.clearInterval(timer)
+  }, [documents, onRefresh])
+
+  const failedDocs = documents.filter(
+    (d) => d.status === 'failed' || d.failed_page_count > 0 || (d.failed_checkpoint_count || 0) > 0
+  )
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -35,7 +47,12 @@ export const DocumentLibrary: React.FC<Props> = ({ documents, onRefresh, onOpenI
       })
       setMessage({
         text: res.duplicate ? res.message : `Uploaded "${res.filename}" — status: ${res.status}`,
-        type: 'ok',
+        type:
+          res.status === 'failed'
+            ? 'err'
+            : res.status === 'completed_with_warnings'
+            ? 'warn'
+            : 'ok',
       })
       if (fileRef.current) fileRef.current.value = ''
       setCompany('')
@@ -112,11 +129,30 @@ export const DocumentLibrary: React.FC<Props> = ({ documents, onRefresh, onOpenI
           </button>
         </div>
         {message && (
-          <p className={`mt-3 text-xs ${message.type === 'ok' ? 'text-emerald-700' : 'text-rose-600'}`}>
+          <p
+            className={`mt-3 text-xs ${
+              message.type === 'ok'
+                ? 'text-emerald-700'
+                : message.type === 'warn'
+                ? 'text-amber-700'
+                : 'text-rose-600'
+            }`}
+          >
             {message.text}
           </p>
         )}
       </form>
+
+      {failedDocs.length > 0 && (
+        <div className="bg-rose-50 border border-rose-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-800">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>
+              <strong>{failedDocs.length}</strong> {failedDocs.length === 1 ? 'document has' : 'documents have'} failed pages or checkpoints that can be retried without re-running completed work.
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Documents Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
@@ -171,10 +207,11 @@ export const DocumentLibrary: React.FC<Props> = ({ documents, onRefresh, onOpenI
                     </div>
                   </td>
                   <td className="py-3 px-3">
-                    {doc.warnings.length > 0 || doc.failed_page_count > 0 ? (
+                    {doc.warnings.length > 0 || doc.failed_page_count > 0 || (doc.failed_checkpoint_count || 0) > 0 ? (
                       <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
                         <AlertTriangle className="w-3.5 h-3.5" />
-                        {doc.warnings.length} warn / {doc.failed_page_count} fail
+                        {doc.warnings.length} warn / {doc.failed_page_count} pg fail
+                        {(doc.failed_checkpoint_count || 0) > 0 ? ` / ${doc.failed_checkpoint_count} stage fail` : ''}
                       </span>
                     ) : (
                       <span className="text-slate-400">None</span>
@@ -194,7 +231,7 @@ export const DocumentLibrary: React.FC<Props> = ({ documents, onRefresh, onOpenI
                     >
                       Ask Q&A
                     </button>
-                    {(doc.status === 'failed' || doc.failed_page_count > 0) && (
+                    {(doc.status === 'failed' || doc.failed_page_count > 0 || (doc.failed_checkpoint_count || 0) > 0) && (
                       <button
                         onClick={() => handleRetry(doc.id)}
                         className="inline-flex items-center gap-1 px-2 py-1 rounded border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"

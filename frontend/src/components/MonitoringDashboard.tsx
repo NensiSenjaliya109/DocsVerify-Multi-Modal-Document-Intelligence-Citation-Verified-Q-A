@@ -42,7 +42,7 @@ export const MonitoringDashboard: React.FC = () => {
     { label: 'Avg Processing Time', value: `${data.avg_processing_duration_ms.toLocaleString()} ms`, sub: `${data.total_chunks} vector chunks`, icon: <Clock className="w-4 h-4 text-blue-600" /> },
     { label: 'Avg Query Latency', value: `${data.avg_query_latency_ms} ms`, sub: `${data.total_queries} total queries`, icon: <Zap className="w-4 h-4 text-amber-600" /> },
     { label: 'API Calls & Tokens', value: data.total_api_calls, sub: `${data.total_tokens_used.toLocaleString()} tokens used`, icon: <Cpu className="w-4 h-4 text-indigo-600" /> },
-    { label: 'Failures & Retries', value: `${data.total_api_failures} / ${data.total_retries}`, sub: `${data.failed_checkpoints_count} failed checkpoints`, icon: <AlertTriangle className="w-4 h-4 text-rose-600" /> },
+    { label: 'Failures & Retries', value: `${data.total_api_failures} / ${data.total_retries}`, sub: `${data.failure_rate_percent ?? 0}% API fail rate • ${data.failed_checkpoints_count} failed cp`, icon: <AlertTriangle className="w-4 h-4 text-rose-600" /> },
   ]
 
   return (

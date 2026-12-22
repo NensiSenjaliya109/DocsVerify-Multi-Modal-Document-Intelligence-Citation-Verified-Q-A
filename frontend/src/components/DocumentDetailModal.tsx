@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { AlertTriangle, RotateCcw, Table2, X } from 'lucide-react'
+import { AlertTriangle, Image as ImageIcon, RotateCcw, Table2, Tags, X } from 'lucide-react'
 import { api } from '../api/client'
 import { DocumentDetail } from '../types'
 import { StatusBadge } from './StatusBadge'
@@ -12,11 +12,29 @@ interface Props {
 
 export const DocumentDetailModal: React.FC<Props> = ({ documentId, onClose, onRetry }) => {
   const [detail, setDetail] = useState<DocumentDetail | null>(null)
-  const [tab, setTab] = useState<'pages' | 'tables' | 'checkpoints' | 'warnings'>('pages')
+  const [error, setError] = useState<string | null>(null)
+  const [tab, setTab] = useState<'pages' | 'tables' | 'figures' | 'entities' | 'checkpoints' | 'warnings'>('pages')
 
   useEffect(() => {
-    api.getDocument(documentId).then(setDetail).catch(() => {})
+    setError(null)
+    api
+      .getDocument(documentId)
+      .then(setDetail)
+      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load document details.'))
   }, [documentId])
+
+  if (error) {
+    return (
+      <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div className="bg-white rounded-xl p-6 max-w-md w-full space-y-3 text-xs">
+          <p className="text-rose-600 font-medium">{error}</p>
+          <button onClick={onClose} className="px-3 py-1.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium">
+            Close
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   if (!detail) {
     return (
@@ -49,6 +67,8 @@ export const DocumentDetailModal: React.FC<Props> = ({ documentId, onClose, onRe
           {[
             { id: 'pages', label: `Pages (${detail.pages.length})` },
             { id: 'tables', label: `Tables (${detail.tables.length})` },
+            { id: 'figures', label: `Figures (${detail.figures.length})` },
+            { id: 'entities', label: 'Entities' },
             { id: 'checkpoints', label: `Checkpoints (${detail.checkpoints.length})` },
             { id: 'warnings', label: `Warnings (${detail.warnings.length})` },
           ].map((t) => (
@@ -137,6 +157,70 @@ export const DocumentDetailModal: React.FC<Props> = ({ documentId, onClose, onRe
                       </tbody>
                     </table>
                   </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {tab === 'figures' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {detail.figures.length === 0 && (
+                <p className="text-slate-500 col-span-2">No figures or charts extracted from this document.</p>
+              )}
+              {detail.figures.map((fig) => (
+                <div key={fig.id} className="border border-slate-200 rounded-lg overflow-hidden bg-white">
+                  <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                    <span className="font-medium text-slate-800 flex items-center gap-1.5">
+                      <ImageIcon className="w-3.5 h-3.5 text-brand-600" />
+                      {fig.reference_label || `Figure ${fig.figure_index + 1}`} (p.{fig.page_number})
+                    </span>
+                    <span className="text-[10px] uppercase text-slate-500">{fig.figure_type}</span>
+                  </div>
+                  {fig.image_path && (
+                    <div className="bg-slate-50 p-2 flex items-center justify-center border-b border-slate-100">
+                      <img
+                        src={api.getFigureImageUrl(detail.id, fig.id)}
+                        alt={fig.caption || fig.reference_label || 'Extracted figure'}
+                        className="max-h-56 object-contain rounded"
+                      />
+                    </div>
+                  )}
+                  <div className="p-3 space-y-1">
+                    <p className="text-slate-700">{fig.caption || 'No caption detected near embedded figure.'}</p>
+                    <p className="text-[10px] text-slate-400">
+                      {fig.width && fig.height ? `${fig.width}×${fig.height}px • ` : ''}{fig.extraction_method}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {tab === 'entities' && (
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 text-slate-700 font-semibold">
+                <Tags className="w-4 h-4 text-brand-600" />
+                Extracted Entities & Financial Metrics
+              </div>
+              {Object.entries(detail.entities || {}).map(([group, values]) => (
+                <div key={group} className="border border-slate-200 rounded-lg p-3">
+                  <div className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-2">
+                    {group.replace(/_/g, ' ')} ({values.length})
+                  </div>
+                  {values.length === 0 ? (
+                    <p className="text-slate-400">None detected</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {values.map((val) => (
+                        <span
+                          key={val}
+                          className="px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200 text-[11px] font-medium"
+                        >
+                          {val}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
