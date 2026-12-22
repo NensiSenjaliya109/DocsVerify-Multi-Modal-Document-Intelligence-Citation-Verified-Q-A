@@ -1,0 +1,110 @@
+# Render Blueprint for DocuVerify Backend (FastAPI + Celery Worker + Redis + PostgreSQL)
+# Deploy at: https://dashboard.render.com -> New -> Blueprint
+# Note: Enable the pgvector extension on the provisioned PostgreSQL database once
+# (Alembic migration 0001_initial_schema runs CREATE EXTENSION IF NOT EXISTS vector;).
+
+databases:
+  - name: docuverify-postgres
+    plan: free
+    databaseName: docuverify
+    user: postgres
+
+services:
+  - type: redis
+    name: docuverify-redis
+    plan: free
+    ipAllowList: []
+
+  - type: web
+    name: docuverify-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    healthCheckPath: /health
+    dockerCommand: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: docuverify-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: docuverify-redis
+          type: redis
+          property: connectionString
+      - key: CELERY_BROKER_URL
+        fromService:
+          name: docuverify-redis
+          type: redis
+          property: connectionString
+      - key: CELERY_RESULT_BACKEND
+        fromService:
+          name: docuverify-redis
+          type: redis
+          property: connectionString
+      - key: CELERY_TASK_ALWAYS_EAGER
+        value: "false"
+      - key: STORAGE_BACKEND
+        value: supabase
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: documents
+      - key: OCR_PROVIDER
+        value: paddleocr
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: EMBEDDING_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false # Set to your Cloudflare Pages URL, e.g. https://docuverify.pages.dev
+      - key: SECRET_KEY
+        generateValue: true
+
+  - type: worker
+    name: docuverify-worker
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: starter
+    dockerCommand: celery -A app.celery_app.celery_app worker -Q ingestion,ocr,tables,embeddings,default --concurrency=1 --loglevel=info
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: docuverify-postgres
+          property: connectionString
+      - key: CELERY_BROKER_URL
+        fromService:
+          name: docuverify-redis
+          type: redis
+          property: connectionString
+      - key: CELERY_RESULT_BACKEND
+        fromService:
+          name: docuverify-redis
+          type: redis
+          property: connectionString
+      - key: STORAGE_BACKEND
+        value: supabase
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: documents
+      - key: OCR_PROVIDER
+        value: paddleocr
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: EMBEDDING_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false

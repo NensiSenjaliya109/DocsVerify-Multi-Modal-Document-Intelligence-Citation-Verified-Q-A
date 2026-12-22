@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <!-- Rounded squircle purple background matching uploaded DocuLens icon -->
+  <rect x="4" y="4" width="120" height="120" rx="30" fill="#6E4499" />
+  <!-- Folded document outline -->
+  <path
+    d="M36 28 H72 L88 44 V66 M36 28 V92 C36 94.2 37.8 96 40 96 H64"
+    stroke="#FFFFFF"
+    stroke-width="5.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Folded top-right corner -->
+  <path
+    d="M72 28 V44 H88"
+    stroke="#FFFFFF"
+    stroke-width="5.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Document text lines -->
+  <line x1="46" y1="44" x2="62" y2="44" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+  <line x1="46" y1="54" x2="77" y2="54" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+  <line x1="46" y1="64" x2="64" y2="64" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+  <line x1="46" y1="74" x2="57" y2="74" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+  <line x1="46" y1="84" x2="56" y2="84" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+  <!-- Magnifying glass circle (subtle purple fill to cleanly overlap document) -->
+  <circle cx="76" cy="78" r="17" fill="#6E4499" stroke="#FFFFFF" stroke-width="5.5" />
+  <!-- Checkmark inside lens -->
+  <path
+    d="M68.5 78.5 L74 84 L84 73"
+    stroke="#FFFFFF"
+    stroke-width="5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Magnifying glass handle -->
+  <line
+    x1="88.5"
+    y1="90.5"
+    x2="100"
+    y2="102"
+    stroke="#FFFFFF"
+    stroke-width="6.5"
+    stroke-linecap="round"
+  />
+</svg>
