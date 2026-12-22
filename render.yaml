@@ -8,7 +8,6 @@ databases:
   - name: docuverify-postgres
     plan: free
     databaseName: docuverify
-    user: postgres
 
 services:
   - type: redis
