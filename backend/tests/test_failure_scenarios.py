@@ -181,3 +181,23 @@ def test_worker_tasks_do_not_double_bind():
     assert hasattr(tasks, "_execute_ingestion")
     assert callable(tasks.ingest_document_task)
     assert callable(tasks.retry_document_pages_task)
+
+
+def test_gemini_ocr_missing_key_flagged_gracefully(monkeypatch):
+    import io
+    from PIL import Image
+    from app.config import get_settings
+    from app.services.ocr_service import OCRService
+
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    get_settings.cache_clear()
+    try:
+        img = Image.new("RGB", (60, 30), "white")
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        res = OCRService(provider="gemini").extract_from_image_bytes(buf.getvalue(), 612.0, 792.0)
+        assert res.succeeded is False
+        assert res.method == "ocr_gemini"
+        assert any("GEMINI_API_KEY" in w for w in res.warnings)
+    finally:
+        get_settings.cache_clear()

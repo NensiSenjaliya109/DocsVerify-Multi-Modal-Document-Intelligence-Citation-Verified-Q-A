@@ -1,6 +1,8 @@
 """OCR service supporting Tesseract and PaddleOCR with graceful failure reporting."""
 
 import io
+import random
+import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
@@ -8,6 +10,7 @@ from PIL import Image
 
 from app.config import get_settings
 from app.logging_config import get_logger
+from app.services.rate_limiter import api_rate_limiter
 
 logger = get_logger(__name__)
 
@@ -57,6 +60,9 @@ class OCRService:
                 error=str(exc),
                 succeeded=False,
             )
+
+        if self.provider == "gemini":
+            return self._run_gemini_vision(image_bytes, page_width, page_height)
 
         if self.provider == "paddleocr":
             paddle_res = self._run_paddleocr(image, page_width, page_height)
@@ -202,3 +208,108 @@ class OCRService:
                 error=msg,
                 succeeded=False,
             )
+
+    def _run_gemini_vision(
+        self,
+        image_bytes: bytes,
+        page_width: float,
+        page_height: float,
+    ) -> OCRResult:
+        """Cloud OCR via Gemini Vision (google-genai) — requires no system binaries."""
+        settings = get_settings()
+        if not settings.gemini_api_key:
+            msg = "Gemini Vision OCR selected (OCR_PROVIDER=gemini) but GEMINI_API_KEY is not set."
+            logger.warning("ocr_gemini_missing_key")
+            return OCRResult(
+                text="",
+                method="ocr_gemini",
+                confidence=0.0,
+                warnings=[msg],
+                error=msg,
+                succeeded=False,
+            )
+
+        est_tokens = 300
+        last_err: Optional[Exception] = None
+        for attempt in range(settings.llm_max_retries + 1):
+            if not api_rate_limiter.can_proceed(est_tokens):
+                if attempt < settings.llm_max_retries:
+                    delay = settings.llm_retry_base_delay_seconds * (2 ** attempt)
+                    time.sleep(min(delay + random.uniform(0.0, 0.4), 30.0))
+                    continue
+                msg = "Local API rate limit exceeded (RPM/TPM) while running Gemini Vision OCR."
+                return OCRResult(
+                    text="",
+                    method="ocr_gemini",
+                    confidence=0.0,
+                    warnings=[msg],
+                    error=msg,
+                    succeeded=False,
+                )
+            try:
+                from google import genai
+                from google.genai import types
+
+                client = genai.Client(api_key=settings.gemini_api_key)
+                prompt = (
+                    "Transcribe ALL visible text from this scanned document page verbatim. "
+                    "Preserve line breaks, table columns (using |), numbers, dates, and symbols. "
+                    "Do not summarize or add commentary."
+                )
+                image_part = types.Part.from_bytes(data=image_bytes, mime_type="image/png")
+                resp = client.models.generate_content(
+                    model=settings.gemini_llm_model,
+                    contents=[prompt, image_part],
+                )
+                text = (resp.text or "").strip()
+                usage = getattr(resp, "usage_metadata", None)
+                total_tokens = int(getattr(usage, "total_token_count", est_tokens) or est_tokens)
+                api_rate_limiter.record(total_tokens)
+
+                lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+                pw = page_width or 612.0
+                ph = page_height or 792.0
+                line_h = ph / max(len(lines), 1)
+                blocks: List[Dict[str, Any]] = [
+                    {
+                        "text": ln,
+                        "bbox": [
+                            round(pw * 0.05, 2),
+                            round(i * line_h, 2),
+                            round(pw * 0.95, 2),
+                            round((i + 1) * line_h, 2),
+                        ],
+                        "block_no": i,
+                        "column": 0,
+                        "source": "ocr_gemini",
+                    }
+                    for i, ln in enumerate(lines)
+                ]
+                return OCRResult(
+                    text=text,
+                    method="ocr_gemini",
+                    confidence=0.88 if text else 0.0,
+                    blocks=blocks,
+                    warnings=[] if text else ["Gemini Vision OCR returned empty text for this page."],
+                    error=None if text else "Empty OCR output.",
+                    succeeded=bool(text),
+                )
+            except Exception as exc:
+                last_err = exc
+                err_low = str(exc).lower()
+                is_rl = any(tok in err_low for tok in ("429", "resource_exhausted", "rate limit", "quota"))
+                logger.warning("ocr_gemini_retry", attempt=attempt, rate_limited=is_rl, error=str(exc))
+                if attempt < settings.llm_max_retries:
+                    base = settings.llm_retry_base_delay_seconds * (2.5 if is_rl else 1.0)
+                    delay = base * (2 ** attempt)
+                    time.sleep(min(delay + random.uniform(0.0, 0.4), 30.0))
+
+        msg = f"Gemini Vision OCR failed after {settings.llm_max_retries + 1} attempts: {last_err}"
+        return OCRResult(
+            text="",
+            method="ocr_gemini",
+            confidence=0.0,
+            warnings=[msg],
+            error=msg,
+            succeeded=False,
+        )

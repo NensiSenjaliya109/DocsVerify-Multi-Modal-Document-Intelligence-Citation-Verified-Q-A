@@ -14,7 +14,7 @@ _DEFAULT_STORAGE_DIR = str(PROJECT_ROOT / "storage")
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=str(PROJECT_ROOT / ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     supabase_storage_bucket: str = "documents"
 
     # OCR Configuration
-    ocr_provider: str = "paddleocr"  # paddleocr | tesseract | none
+    ocr_provider: str = "paddleocr"  # gemini | paddleocr | tesseract | none
     ocr_render_dpi: int = 200
     tesseract_cmd: str = "tesseract"
     ocr_min_char_threshold: int = 40
