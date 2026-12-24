@@ -9,10 +9,12 @@ import { DocumentSummary } from './types'
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('library')
   const [documents, setDocuments] = useState<DocumentSummary[]>([])
+  const [loadingDocs, setLoadingDocs] = useState(true)
   const [qaDocId, setQaDocId] = useState<string | null>(null)
   const [apiError, setApiError] = useState<string | null>(null)
 
   const refreshDocuments = useCallback(() => {
+    setLoadingDocs(true)
     api
       .listDocuments()
       .then((docs) => {
@@ -26,6 +28,7 @@ export default function App() {
             : 'Cannot reach backend API. Check VITE_API_BASE_URL and backend CORS settings.'
         )
       })
+      .finally(() => setLoadingDocs(false))
   }, [])
 
   useEffect(() => {
@@ -38,8 +41,10 @@ export default function App() {
   }
 
   const handleTabChange = (tab: ActiveTab) => {
-    refreshDocuments()
     setActiveTab(tab)
+    if (tab === 'library' && documents.length === 0) {
+      refreshDocuments()
+    }
   }
 
   return (
@@ -62,6 +67,7 @@ export default function App() {
         {activeTab === 'library' && (
           <DocumentLibrary
             documents={documents}
+            loading={loadingDocs}
             onRefresh={refreshDocuments}
             onOpenInQA={handleOpenInQA}
           />

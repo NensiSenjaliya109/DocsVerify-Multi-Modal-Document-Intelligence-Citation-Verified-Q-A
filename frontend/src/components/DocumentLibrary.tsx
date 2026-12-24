@@ -7,11 +7,12 @@ import { StatusBadge } from './StatusBadge'
 
 interface Props {
   documents: DocumentSummary[]
+  loading?: boolean
   onRefresh: () => void
   onOpenInQA: (docId: string) => void
 }
 
-export const DocumentLibrary: React.FC<Props> = ({ documents, onRefresh, onOpenInQA }) => {
+export const DocumentLibrary: React.FC<Props> = ({ documents, loading = false, onRefresh, onOpenInQA }) => {
   const fileRef = useRef<HTMLInputElement | null>(null)
   const [company, setCompany] = useState('')
   const [fiscalYear, setFiscalYear] = useState('')
@@ -176,7 +177,14 @@ export const DocumentLibrary: React.FC<Props> = ({ documents, onRefresh, onOpenI
               </tr>
             </thead>
             <tbody>
-              {documents.length === 0 && (
+              {loading && documents.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-slate-500">
+                    Loading documents from database… <span className="text-slate-400">(first load may take ~30s while the free-tier server wakes up)</span>
+                  </td>
+                </tr>
+              )}
+              {!loading && documents.length === 0 && (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-slate-500">
                     No documents uploaded yet. Upload a PDF above to begin multi-modal ingestion.

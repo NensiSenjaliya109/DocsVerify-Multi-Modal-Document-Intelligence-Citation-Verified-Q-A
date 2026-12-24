@@ -5,6 +5,7 @@ from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -58,20 +59,32 @@ def _infer_entities(doc: Document, tables: List[ExtractedTable]) -> Dict[str, Li
     }
 
 
-def _to_summary(doc: Document, db: Session) -> DocumentSummary:
-    table_count = db.query(ExtractedTable).filter_by(document_id=doc.id).count()
-    figure_count = db.query(ExtractedFigure).filter_by(document_id=doc.id).count()
-    failed_pages = db.query(DocumentPage).filter_by(document_id=doc.id, status="failed").count()
-    failed_checkpoints = (
-        db.query(ProcessingCheckpoint)
-        .filter_by(document_id=doc.id, status="failed")
-        .count()
-    )
-    warning_pages = (
-        db.query(DocumentPage)
-        .filter(DocumentPage.document_id == doc.id, DocumentPage.needs_review.is_(True))
-        .count()
-    )
+def _to_summary(
+    doc: Document,
+    db: Session,
+    *,
+    counts: Optional[Dict[str, int]] = None,
+) -> DocumentSummary:
+    if counts is None:
+        table_count = db.query(ExtractedTable).filter_by(document_id=doc.id).count()
+        figure_count = db.query(ExtractedFigure).filter_by(document_id=doc.id).count()
+        failed_pages = db.query(DocumentPage).filter_by(document_id=doc.id, status="failed").count()
+        failed_checkpoints = (
+            db.query(ProcessingCheckpoint)
+            .filter_by(document_id=doc.id, status="failed")
+            .count()
+        )
+        warning_pages = (
+            db.query(DocumentPage)
+            .filter(DocumentPage.document_id == doc.id, DocumentPage.needs_review.is_(True))
+            .count()
+        )
+    else:
+        table_count = counts.get("table_count", 0)
+        figure_count = counts.get("figure_count", 0)
+        failed_pages = counts.get("failed_pages", 0)
+        failed_checkpoints = counts.get("failed_checkpoints", 0)
+        warning_pages = counts.get("warning_pages", 0)
     return DocumentSummary(
         id=doc.id,
         filename=doc.filename,
@@ -203,7 +216,56 @@ def list_documents(
     if company:
         q = q.filter(Document.company_name.ilike(f"%{company}%"))
     docs = q.order_by(Document.created_at.desc()).all()
-    return [_to_summary(d, db) for d in docs]
+    if not docs:
+        return []
+
+    # Batch all counts in constant O(1) SQL queries instead of N+1 round-trips per document
+    doc_ids = [d.id for d in docs]
+    table_counts = dict(
+        db.query(ExtractedTable.document_id, func.count(ExtractedTable.id))
+        .filter(ExtractedTable.document_id.in_(doc_ids))
+        .group_by(ExtractedTable.document_id)
+        .all()
+    )
+    figure_counts = dict(
+        db.query(ExtractedFigure.document_id, func.count(ExtractedFigure.id))
+        .filter(ExtractedFigure.document_id.in_(doc_ids))
+        .group_by(ExtractedFigure.document_id)
+        .all()
+    )
+    failed_page_counts = dict(
+        db.query(DocumentPage.document_id, func.count(DocumentPage.id))
+        .filter(DocumentPage.document_id.in_(doc_ids), DocumentPage.status == "failed")
+        .group_by(DocumentPage.document_id)
+        .all()
+    )
+    warning_page_counts = dict(
+        db.query(DocumentPage.document_id, func.count(DocumentPage.id))
+        .filter(DocumentPage.document_id.in_(doc_ids), DocumentPage.needs_review.is_(True))
+        .group_by(DocumentPage.document_id)
+        .all()
+    )
+    failed_cp_counts = dict(
+        db.query(ProcessingCheckpoint.document_id, func.count(ProcessingCheckpoint.id))
+        .filter(ProcessingCheckpoint.document_id.in_(doc_ids), ProcessingCheckpoint.status == "failed")
+        .group_by(ProcessingCheckpoint.document_id)
+        .all()
+    )
+
+    return [
+        _to_summary(
+            d,
+            db,
+            counts={
+                "table_count": table_counts.get(d.id, 0),
+                "figure_count": figure_counts.get(d.id, 0),
+                "failed_pages": failed_page_counts.get(d.id, 0),
+                "warning_pages": warning_page_counts.get(d.id, 0),
+                "failed_checkpoints": failed_cp_counts.get(d.id, 0),
+            },
+        )
+        for d in docs
+    ]
 
 
 @router.get("/{document_id}", response_model=DocumentDetailResponse)
