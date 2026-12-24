@@ -41,9 +41,15 @@ services:
         value: gemini
       - key: EMBEDDING_PROVIDER
         value: gemini
+      - key: GEMINI_LLM_MODEL
+        value: gemini-3.6-flash
+      - key: GEMINI_EMBEDDING_MODEL
+        value: gemini-embedding-2
+      - key: EMBEDDING_DIMENSION
+        value: "768"
       - key: GEMINI_API_KEY
         sync: false
       - key: ALLOWED_ORIGINS
-        sync: false # Set to your Cloudflare Pages URL (no trailing slash)
+        sync: false # Set to https://docsverify-multi-modal-document-intelligence-citation-veri.nensisenjaliya66.workers.dev (no trailing slash)
       - key: SECRET_KEY
         generateValue: true

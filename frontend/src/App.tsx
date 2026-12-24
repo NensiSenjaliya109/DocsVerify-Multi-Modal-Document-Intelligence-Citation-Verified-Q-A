@@ -10,9 +10,22 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('library')
   const [documents, setDocuments] = useState<DocumentSummary[]>([])
   const [qaDocId, setQaDocId] = useState<string | null>(null)
+  const [apiError, setApiError] = useState<string | null>(null)
 
   const refreshDocuments = useCallback(() => {
-    api.listDocuments().then(setDocuments).catch(() => {})
+    api
+      .listDocuments()
+      .then((docs) => {
+        setDocuments(docs)
+        setApiError(null)
+      })
+      .catch((err) => {
+        setApiError(
+          err instanceof Error
+            ? `Cannot reach backend API: ${err.message}`
+            : 'Cannot reach backend API. Check VITE_API_BASE_URL and backend CORS settings.'
+        )
+      })
   }, [])
 
   useEffect(() => {
@@ -32,6 +45,19 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <Navbar activeTab={activeTab} onTabChange={handleTabChange} documentCount={documents.length} />
+      {apiError && (
+        <div className="bg-rose-50 border-b border-rose-200 px-4 sm:px-6 py-2.5 text-xs text-rose-800 flex items-center justify-between gap-4">
+          <span>
+            <strong>Connection Error:</strong> {apiError}
+          </span>
+          <button
+            onClick={refreshDocuments}
+            className="px-2.5 py-1 rounded bg-white border border-rose-300 text-rose-700 hover:bg-rose-100 font-medium shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       <main className="flex-1">
         {activeTab === 'library' && (
           <DocumentLibrary

@@ -61,8 +61,8 @@ class Settings(BaseSettings):
     llm_provider: str = "mock"  # gemini | mock
     embedding_provider: str = "mock"  # gemini | mock
     gemini_api_key: str = ""
-    gemini_llm_model: str = "gemini-2.0-flash"
-    gemini_embedding_model: str = "text-embedding-004"
+    gemini_llm_model: str = "gemini-3.6-flash"
+    gemini_embedding_model: str = "gemini-embedding-2"
     embedding_dimension: int = 768
 
     # Rate Limiting & Free-Tier Protection
@@ -80,7 +80,7 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins(self) -> List[str]:
-        return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+        return [o.strip().rstrip("/") for o in self.allowed_origins.split(",") if o.strip()]
 
     @property
     def allowed_extensions_list(self) -> List[str]:

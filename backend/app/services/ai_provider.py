@@ -241,9 +241,13 @@ class GeminiAIProvider(BaseAIProvider):
                     continue
                 raise RuntimeError("Local API rate limit exceeded for embeddings.")
             try:
+                from google.genai import types
                 resp = self._client.models.embed_content(
                     model=self.embedding_model,
-                    contents=texts,
+                    contents=[types.Content(parts=[types.Part(text=t)]) for t in texts],
+                    config=types.EmbedContentConfig(
+                        output_dimensionality=self.embedding_dimension,
+                    ),
                 )
                 vectors: List[List[float]] = []
                 for emb in getattr(resp, "embeddings", []) or []:
@@ -254,6 +258,11 @@ class GeminiAIProvider(BaseAIProvider):
                             f"from model {self.embedding_model}."
                         )
                     vectors.append(vals)
+                if len(vectors) != len(texts):
+                    raise RuntimeError(
+                        f"Embedding count mismatch: sent {len(texts)} text(s), received {len(vectors)} vector(s) "
+                        f"from model {self.embedding_model}."
+                    )
                 latency_ms = max(1, int((time.monotonic() - start) * 1000))
                 api_rate_limiter.record(est_tokens)
                 return EmbeddingResponse(

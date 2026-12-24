@@ -60,3 +60,61 @@ def test_qa_workflow_and_monitoring(client, sample_pdf_bytes):
     assert "event: citation" in body
     assert "event: done" in body
     assert "1,200" in body
+
+
+def test_generic_summary_prompt_returns_verified_overview(client, sample_pdf_bytes):
+    up = client.post(
+        "/api/v1/documents/upload",
+        files={"file": ("summary_test.pdf", sample_pdf_bytes, "application/pdf")},
+        data={"company_name": "TestCorp", "fiscal_year": "2024"},
+    )
+    assert up.status_code == 201
+    doc_id = up.json()["document_id"]
+
+    r = client.post(
+        "/api/v1/qa/ask",
+        json={"question": "Summarize the key details of this document", "document_ids": [doc_id]},
+    )
+    assert r.status_code == 200
+    data = r.json()
+    assert data["insufficient_evidence"] is False
+    assert len(data["citations"]) > 0
+
+
+def test_vector_retrieval_falls_back_when_embed_fails(client, sample_pdf_bytes, monkeypatch):
+    up = client.post(
+        "/api/v1/documents/upload",
+        files={"file": ("fallback_test.pdf", sample_pdf_bytes, "application/pdf")},
+        data={"company_name": "TestCorp", "fiscal_year": "2024"},
+    )
+    assert up.status_code == 201
+
+    class FailingEmbedProvider:
+        def embed(self, _texts):
+            raise RuntimeError("Simulated Gemini embed API 404/quota error")
+
+    monkeypatch.setattr("app.services.retrieval.get_embedding_provider", lambda: FailingEmbedProvider())
+
+    r = client.post("/api/v1/qa/ask", json={"question": "What are the supply chain risks?"})
+    assert r.status_code == 200
+    data = r.json()
+    assert data["insufficient_evidence"] is False
+    assert "semiconductor" in data["answer"].lower()
+
+
+def test_cors_origins_strips_trailing_slashes(monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setenv(
+        "ALLOWED_ORIGINS",
+        "https://docsverify-multi-modal-document-intelligence-citation-veri.nensisenjaliya66.workers.dev/ , http://localhost:5173/",
+    )
+    get_settings.cache_clear()
+    try:
+        origins = get_settings().cors_origins
+        assert origins == [
+            "https://docsverify-multi-modal-document-intelligence-citation-veri.nensisenjaliya66.workers.dev",
+            "http://localhost:5173",
+        ]
+    finally:
+        get_settings.cache_clear()

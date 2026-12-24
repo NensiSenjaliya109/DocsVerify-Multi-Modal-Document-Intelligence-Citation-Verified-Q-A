@@ -61,7 +61,9 @@ export const QAWorkspace: React.FC<Props> = ({ documents, initialDocumentId }) =
   )
   const isSample2024Filing = Boolean(
     selectedDoc &&
-      (selectedDoc.document_type === '10-K' || selectedDoc.fiscal_year === 2024)
+      (selectedDoc.document_type === '10-K' ||
+        selectedDoc.fiscal_year === 2024 ||
+        /10[-_]?k.*2024|2024.*10[-_]?k/i.test(selectedDoc.original_filename))
   )
   const sampleQuestions = !selectedDoc
     ? DEFAULT_SAMPLE_QUESTIONS

@@ -11,6 +11,7 @@ from typing import Dict, List, Optional, Tuple
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from app.logging_config import get_logger
 from app.models import (
     Document,
     DocumentChunk,
@@ -21,6 +22,13 @@ from app.models import (
 )
 from app.services.ai_provider import cosine_similarity, get_embedding_provider
 from app.services.query_classifier import ClassifiedQuery
+
+logger = get_logger(__name__)
+
+SUMMARY_INTENT_RE = re.compile(
+    r"\b(summarize|summary|overview|key details|key points|highlights|about this document|main takeaways|main points)\b",
+    re.IGNORECASE,
+)
 
 
 STOPWORDS = {
@@ -184,8 +192,17 @@ class HybridRetriever:
         page_dims: Dict[Tuple[str, int], Tuple[float, float]],
         top_k: int = 8,
     ) -> List[RetrievedChunkEvidence]:
-        emb_provider = get_embedding_provider()
-        q_vec = emb_provider.embed([question]).vectors[0]
+        q_vec: Optional[List[float]] = None
+        try:
+            emb_provider = get_embedding_provider()
+            emb_resp = emb_provider.embed([question])
+            if emb_resp.vectors:
+                q_vec = emb_resp.vectors[0]
+        except Exception as exc:
+            # Graceful query-time degradation: keep Q&A alive using lexical search
+            # without storing or mixing incompatible embeddings.
+            logger.warning("embedding_query_fallback", error=str(exc))
+
         q_kw = _keywords(question)
 
         query = db.query(DocumentChunk).filter(DocumentChunk.document_id.in_(allowed_ids))
@@ -195,7 +212,7 @@ class HybridRetriever:
         # On PostgreSQL with pgvector, use HNSW cosine distance ordering in SQL for bounded latency
         bind = db.get_bind()
         is_pg_vector = bool(bind is not None and bind.dialect.name == "postgresql" and HAS_PGVECTOR)
-        if is_pg_vector:
+        if is_pg_vector and q_vec is not None:
             candidates = (
                 query.filter(DocumentChunk.embedding.isnot(None))
                 .order_by(DocumentChunk.embedding.cosine_distance(q_vec))
@@ -204,19 +221,30 @@ class HybridRetriever:
             )
         else:
             candidates = query.all()
+
         scored: List[Tuple[float, DocumentChunk]] = []
         for ch in candidates:
             # Skip mixing vectors of incompatible dimensions
             vec_score = 0.0
-            if ch.embedding and len(ch.embedding) == len(q_vec):
+            if q_vec is not None and ch.embedding and len(ch.embedding) == len(q_vec):
                 vec_score = max(0.0, cosine_similarity(q_vec, ch.embedding))
             lex_score = _lexical_overlap_score(q_kw, (ch.normalized_content or ch.content or "").lower())
-            # Hybrid lexical + dense score improves recall for exact financial terms
-            combined = 0.60 * vec_score + 0.40 * lex_score
+            # Hybrid lexical + dense score improves recall; when embedding API is unavailable, use lexical only
+            combined = (0.60 * vec_score + 0.40 * lex_score) if q_vec is not None else lex_score
             if combined > 0.08:
                 scored.append((combined, ch))
 
         scored.sort(key=lambda x: x[0], reverse=True)
+
+        # Fallback for broad document-summary prompts (e.g. "Summarize the key details of this document")
+        # whose meta-words may not appear literally inside the document text in offline/lexical mode.
+        if not scored and candidates and SUMMARY_INTENT_RE.search(question or ""):
+            ordered = sorted(
+                candidates,
+                key=lambda c: (0 if c.source_type == "text" else 1, c.page_number, c.chunk_index),
+            )
+            scored = [(0.5, ch) for ch in ordered[:top_k]]
+
         results: List[RetrievedChunkEvidence] = []
         for score, ch in scored[:top_k]:
             doc = doc_map[ch.document_id]

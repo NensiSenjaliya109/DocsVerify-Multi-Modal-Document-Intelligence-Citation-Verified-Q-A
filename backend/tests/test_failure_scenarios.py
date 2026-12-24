@@ -201,3 +201,47 @@ def test_gemini_ocr_missing_key_flagged_gracefully(monkeypatch):
         assert any("GEMINI_API_KEY" in w for w in res.warnings)
     finally:
         get_settings.cache_clear()
+
+
+def test_gemini_embed_content_wrapping_dim_and_count_check():
+    from types import SimpleNamespace
+    import pytest
+    from app.services.ai_provider import GeminiAIProvider
+
+    captured = {}
+
+    class FakeModels:
+        def embed_content(self, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(
+                embeddings=[
+                    SimpleNamespace(values=[0.1] * 768),
+                    SimpleNamespace(values=[0.2] * 768),
+                ]
+            )
+
+    provider = GeminiAIProvider.__new__(GeminiAIProvider)
+    provider.provider_name = "gemini"
+    provider.embedding_model = "gemini-embedding-2"
+    provider.embedding_dimension = 768
+    provider.max_retries = 0
+    provider.base_delay = 0.0
+    provider._client = SimpleNamespace(models=FakeModels())
+
+    res = provider.embed(["first chunk", "second chunk"])
+    assert res.dimension == 768
+    assert len(res.vectors) == 2
+    assert len(res.vectors[0]) == 768
+    assert captured["model"] == "gemini-embedding-2"
+    assert captured["config"].output_dimensionality == 768
+    assert len(captured["contents"]) == 2
+    assert captured["contents"][0].parts[0].text == "first chunk"
+
+    # Count mismatch must raise loudly instead of silently misaligning chunks
+    class ShortModels:
+        def embed_content(self, **_kwargs):
+            return SimpleNamespace(embeddings=[SimpleNamespace(values=[0.1] * 768)])
+
+    provider._client = SimpleNamespace(models=ShortModels())
+    with pytest.raises(RuntimeError, match="count mismatch"):
+        provider.embed(["first chunk", "second chunk"])
