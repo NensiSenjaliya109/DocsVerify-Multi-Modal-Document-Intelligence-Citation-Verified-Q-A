@@ -5,7 +5,9 @@
 ## Live Demo
 
 - **Frontend (Cloudflare Workers):** https://docsverify-multi-modal-document-intelligence-citation-veri.nensisenjaliya66.workers.dev
-- **Backend & Database:** Render (FastAPI) + Supabase (PostgreSQL with `pgvector` + private Storage)
+- **Backend API (Render):** https://docuverify-backend-hljz.onrender.com/api/v1
+- **Backend Health Check:** https://docuverify-backend-hljz.onrender.com/health
+- **Database & Storage:** Supabase (PostgreSQL with `pgvector` + private Storage bucket `documents`)
 
 ---
 
@@ -42,9 +44,11 @@ Organizations often store critical facts inside long PDF reports (annual reports
   - Every factual claim is checked against the database (document ID, page number, text overlap, and exact numbers or deterministic calculation formula).
   - Supports **deterministic calculations** (year-over-year change and operating margin) with auditable formulas.
   - **Refuses explicitly** on out-of-domain questions, missing years (e.g., asking for 2029 revenue), unknown companies, or insufficient evidence.
-  - **Real-time SSE streaming** (`/api/v1/qa/ask/stream`) streams progress status, verified answer chunks, calculations, and clickable citations.
+  - **Hybrid Vector + SQL Search**: `pgvector` HNSW cosine similarity (with native `comparator_factory` on `EmbeddingVector` and safe Python fallback) plus parameterized SQL over `table_cells`.
+  - **Real-time SSE streaming** (`/api/v1/qa/ask/stream`) streams progress status, verified answer chunks, calculations, clickable citations, and real `event: error` messages — with automatic non-streaming fallback if a stream drops.
+  - **Graceful Fallbacks**: Lexical fallback on query-time embedding errors and representative executive-summary chunk fallback for broad document summary prompts (e.g., *"Summarize the key details of this document"*).
 - **Interactive Frontend (React + TypeScript + PDF.js)**
-  - **Document Library** with live polling, status badges, page/table/figure counts, failure banners, and one-click retry controls.
+  - **Document Library** with batched O(1) summary count queries (eliminating N+1 round-trips), cold-start loading indicator, visible **Connection Error** banner with retry, status badges, page/table/figure counts, failure banners, and one-click retry controls.
   - **Document Inspector Modal** with tabs for **Pages**, **Tables**, **Figures** (image previews), **Entities** (companies, fiscal years, metrics), **Checkpoints**, and **Warnings**.
   - **Split-Screen Citation Q&A Workspace** with streaming answers, transparent rejected-claim counts, and clickable citations that jump to the exact page and draw a bounding-box highlight over the evidence.
   - **Monitoring Dashboard** showing processing duration, query latency, API calls/tokens, API failure rate %, retries, live RPM/TPM usage, recent queries, and processing logs.
@@ -66,7 +70,7 @@ Organizations often store critical facts inside long PDF reports (annual reports
 | Background Workers | Celery 5 + Redis 7 |
 | AI Provider | Google Gemini (`google-genai`) + deterministic offline `mock` provider |
 | File Storage | Local disk or Supabase Storage (`STORAGE_BACKEND`) |
-| Deployment | Docker Compose, Render (`render.yaml`), Cloudflare Pages |
+| Deployment | Docker Compose, Render (`render.yaml`), Cloudflare Workers (`wrangler.jsonc`) |
 | Testing | Pytest (backend), Playwright (frontend E2E), 12-case automated Q&A evaluation |
 
 ---
@@ -141,7 +145,7 @@ DocsVerify-Multi-Modal-Document-Intelligence-Citation-Verified-Q-A/
    - **`table_extraction`**: `pdfplumber` extracts tables using grid lines first, then text alignment (skipping two-column prose). Every cell's numeric value, currency/unit, fiscal year, and bounding box is stored in `table_cells`.
    - **`figure_extraction`**: PyMuPDF extracts embedded images/charts (ignoring tiny icons), matches nearby captions (`Figure 1`, `Chart 2`), and saves images to storage.
    - **`normalization`**: Combines text blocks, table summaries, and figure captions into `document_chunks` with union bounding boxes.
-   - **`embedding`**: Generates vectors via Gemini (`text-embedding-004`) or deterministic offline `mock` embeddings. Strictly blocks mixing incompatible embedding dimensions.
+   - **`embedding`**: Generates **768-dim** normalized vectors via Gemini (`gemini-embedding-2`, wrapped as `types.Content` with `output_dimensionality=768` and strict vector count check) or deterministic offline `mock` embeddings. Strictly blocks mixing incompatible embedding dimensions during ingestion.
 4. **Multi-Page Table Merge (Per Document)**: Consecutive-page tables with matching columns/headers are linked via `parent_table_id`; ambiguous matches are flagged `continuation_uncertain=true` for review.
 5. **Question Answering & Streaming Verification**:
    - User asks a question in the Citation Q&A workspace.
@@ -211,12 +215,12 @@ Key settings (never commit your real `.env` or API keys to Git!):
 | `STORAGE_DIR` | `./storage` | Local directory for uploads/figures/pages |
 | `MAX_UPLOAD_SIZE_MB` | `50` | Maximum allowed PDF upload size |
 | `OCR_PROVIDER` | `paddleocr` / `tesseract` / `none` | OCR engine (PaddleOCR falls back to Tesseract) |
-| `LLM_PROVIDER` | `gemini` or `mock` | Answer synthesis provider (`mock` works offline) |
+| `LLM_PROVIDER` | `gemini` or `mock` | Answer synthesis wording (`mock` returns instant direct extracted quotes/calculations with real vector search) |
 | `EMBEDDING_PROVIDER` | `gemini` or `mock` | Vector embedding provider |
 | `GEMINI_API_KEY` | *(secret)* | Required only when using `gemini` |
-| `GEMINI_LLM_MODEL` | `gemini-2.0-flash` | Gemini text generation model |
-| `GEMINI_EMBEDDING_MODEL` | `text-embedding-004` | Gemini embedding model |
-| `EMBEDDING_DIMENSION` | `768` | Vector size (do not change without re-indexing) |
+| `GEMINI_LLM_MODEL` | `gemini-3.6-flash` | Gemini text generation model (replaces shut-down `gemini-2.0-flash`) |
+| `GEMINI_EMBEDDING_MODEL` | `gemini-embedding-2` | Gemini embedding model (replaces shut-down `text-embedding-004`) |
+| `EMBEDDING_DIMENSION` | `768` | Vector size requested via `output_dimensionality=768` (do not change without re-indexing) |
 | `API_MAX_RPM` / `API_MAX_TPM` | `15` / `100000` | Free-tier sliding-window rate limits |
 | `API_KEYS` | *(empty = open dev)* | Optional comma-separated `X-API-Key` values |
 | `VITE_API_BASE_URL` | `http://localhost:8000/api/v1` | Frontend API base URL (for cloud hosting) |
@@ -286,11 +290,11 @@ Open `http://localhost:5173`. Vite automatically proxies `/api` requests to `htt
 
 ## 11. Running Automated Tests & Evaluation
 
-**1. Backend Unit & Integration Tests (Pytest)**
+**1. Backend Unit & Integration Tests (Pytest — 23 tests)**
 ```bash
 backend\.venv\Scripts\python.exe -m pytest backend\tests -v
 ```
-*(Or `pytest backend/tests -v` if the virtual environment is activated.)*
+*(Or `pytest backend/tests -v` if the virtual environment is activated.) Covers upload/validation, checkpoint recovery, table/OCR heuristics, `gemini-embedding-2` Content wrapping & 768-dim count check, `pgvector` `cosine_distance` comparator, query-time lexical fallback, document-summary fallback, CORS trailing-slash trimming, SSE streaming, refusal traps, and storage backends.*
 
 **2. Generate Sample Multi-Modal PDFs (optional — 5 PDFs already included in `sample_docs/`)**
 ```bash
@@ -322,7 +326,10 @@ npm run test:e2e
 | Scanned page shows `warning` / `OCR failed` | `paddleocr` / `tesseract` isn't installed locally. Run via **Docker Compose** (which installs Tesseract) or uncomment `paddlepaddle` / `paddleocr` in `backend/requirements.txt`. |
 | `Invalid PDF file: missing %PDF- header` | The uploaded file is not a valid PDF (e.g., renamed `.txt` or corrupted file). Upload a real PDF. |
 | `Embedding dimension mismatch` | You changed `EMBEDDING_DIMENSION` or provider on an already-indexed document. Keep the same model/dimension or delete and re-upload documents after changing it. |
-| Frontend cannot reach backend | Ensure FastAPI is running on port `8000` (`http://localhost:8000/health`). If deployed separately, set `VITE_API_BASE_URL` and backend `ALLOWED_ORIGINS`. |
+| Frontend cannot reach backend / `404 Not Found` | Ensure FastAPI is running on port `8000` (`http://localhost:8000/health`). In production, set `ALLOWED_ORIGINS` on Render (no trailing `/`; backend strips trailing slashes automatically) and `VITE_API_BASE_URL` on build (frontend trims whitespace/slashes automatically). |
+| Windows `cmd.exe` adds a space to `VITE_API_BASE_URL` | Don't put a space before `&&`: use `set VITE_API_BASE_URL=https://docuverify-backend-hljz.onrender.com/api/v1&& npm run build&& npx wrangler deploy`. |
+| First load takes 30–50s on Render | Render Free Tier sleeps after ~15 min of inactivity. Subsequent loads are fast thanks to batched `GROUP BY` document summary queries (6 SQL queries instead of N+1). |
+| Q&A feels slow with `gemini-3.6-flash` | Gemini wording refinement can take 60s+ on free-tier/thinking models. Set `LLM_PROVIDER=mock` (keep `EMBEDDING_PROVIDER=gemini`) in Render for instant ~50–150ms verified answers using real `pgvector` search and PDF quotes. |
 | SSE answer appears all at once in Docker/Nginx | Make sure `proxy_buffering off;` is enabled in `frontend/nginx.conf` (pre-configured in this repo). |
 | Windows `npm run build` fails on `&` in folder path | Run `node node_modules/typescript/bin/tsc --noEmit` and `node node_modules/vite/bin/vite.js build` directly. |
 | PostgreSQL migration fails with `type "vector" does not exist` | Ensure you use `pgvector/pgvector:pg16` (Docker Compose) or enable the `vector` extension on your Postgres host. |
