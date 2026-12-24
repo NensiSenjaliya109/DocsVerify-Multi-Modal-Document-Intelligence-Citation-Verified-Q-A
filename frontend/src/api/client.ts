@@ -137,6 +137,8 @@ export const api = {
         } else if (eventType === 'done') {
           finalResult = payload as AskResponse
           handlers.onDone?.(finalResult)
+        } else if (eventType === 'error') {
+          throw new Error(String(payload?.message || 'Q&A stream failed on the server.'))
         }
       }
     }

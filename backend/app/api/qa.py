@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.database import get_db
+from app.database import SessionLocal, get_db
 from app.models import Citation, QueryCitation, QueryRecord
 from app.schemas import AskRequest, AskResponse, CitationResponse, ClaimItem
 from app.security import verify_api_key
@@ -68,17 +68,24 @@ def ask_question(payload: AskRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/ask/stream")
-def ask_question_stream(payload: AskRequest, db: Session = Depends(get_db)):
+def ask_question_stream(payload: AskRequest):
     """Stream Q&A status, answer chunks, calculations, and verified citations via SSE."""
-    qa = QAService()
+    def event_generator():
+        db = SessionLocal()
+        try:
+            qa = QAService()
+            yield from qa.ask_stream(
+                db=db,
+                question=payload.question,
+                document_ids=payload.document_ids,
+                page_numbers=payload.page_numbers,
+                top_k=payload.top_k,
+            )
+        finally:
+            db.close()
+
     return StreamingResponse(
-        qa.ask_stream(
-            db=db,
-            question=payload.question,
-            document_ids=payload.document_ids,
-            page_numbers=payload.page_numbers,
-            top_k=payload.top_k,
-        ),
+        event_generator(),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

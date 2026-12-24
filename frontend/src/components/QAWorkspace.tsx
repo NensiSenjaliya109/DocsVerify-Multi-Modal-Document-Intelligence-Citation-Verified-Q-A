@@ -102,7 +102,24 @@ export const QAWorkspace: React.FC<Props> = ({ documents, initialDocumentId }) =
         if (res.citations.length > 0) selectCitation(res.citations[0])
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Question failed.')
+      const msg = err instanceof Error ? err.message : 'Question failed.'
+      if (/failed to fetch|networkerror|incomplete/i.test(msg)) {
+        try {
+          setStreamStage('Retrying without streaming...')
+          const fallbackRes = await api.askQuestion(q, filterDocId ? [filterDocId] : undefined)
+          setResult(fallbackRes)
+          if (fallbackRes.citations.length > 0) {
+            selectCitation(fallbackRes.citations[0])
+          } else {
+            setActiveCitation(null)
+          }
+          return
+        } catch (fallbackErr) {
+          setError(fallbackErr instanceof Error ? fallbackErr.message : msg)
+          return
+        }
+      }
+      setError(msg)
     } finally {
       setLoading(false)
       setStreamStage('')

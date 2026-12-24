@@ -376,13 +376,17 @@ class QAService:
 
         yield sse("status", {"stage": "retrieving", "message": f"Running {classified.retrieval_strategy} retrieval..."})
         # Run full verified Q&A pipeline so persisted DB state & citation verification are identical
-        rec = self.ask(
-            db=db,
-            question=question,
-            document_ids=document_ids,
-            page_numbers=page_numbers,
-            top_k=top_k,
-        )
+        try:
+            rec = self.ask(
+                db=db,
+                question=question,
+                document_ids=document_ids,
+                page_numbers=page_numbers,
+                top_k=top_k,
+            )
+        except Exception as exc:
+            yield sse("error", {"message": str(exc)})
+            return
 
         # Emit calculations first
         for calc in (rec.calculations_json or []):
