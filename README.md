@@ -1,4 +1,4 @@
-# DocsVerify — Multi-Modal Document Intelligence & Citation-Verified Q&A System
+# Multi-Modal Document Intelligence & Citation-Verified Q&A System
 
 > A full-stack web application that reads complex, multi-page PDF documents (including multi-column layouts, tables, charts/figures, and scanned pages), stores structured and searchable data, and answers questions with **verified, clickable citations** that jump straight to the exact page and highlight the supporting evidence.
 
