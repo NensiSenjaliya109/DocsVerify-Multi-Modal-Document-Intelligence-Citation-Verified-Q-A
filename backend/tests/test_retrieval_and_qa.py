@@ -118,3 +118,12 @@ def test_cors_origins_strips_trailing_slashes(monkeypatch):
         ]
     finally:
         get_settings.cache_clear()
+
+
+def test_embedding_column_exposes_pgvector_cosine_distance():
+    from app.models import DocumentChunk, HAS_PGVECTOR
+
+    if HAS_PGVECTOR:
+        assert hasattr(DocumentChunk.embedding, "cosine_distance")
+        expr = DocumentChunk.embedding.cosine_distance([0.1] * 768)
+        assert expr is not None

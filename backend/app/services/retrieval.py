@@ -212,13 +212,19 @@ class HybridRetriever:
         # On PostgreSQL with pgvector, use HNSW cosine distance ordering in SQL for bounded latency
         bind = db.get_bind()
         is_pg_vector = bool(bind is not None and bind.dialect.name == "postgresql" and HAS_PGVECTOR)
-        if is_pg_vector and q_vec is not None:
-            candidates = (
-                query.filter(DocumentChunk.embedding.isnot(None))
-                .order_by(DocumentChunk.embedding.cosine_distance(q_vec))
-                .limit(max(top_k * 5, 40))
-                .all()
-            )
+        candidates: List[DocumentChunk]
+        if is_pg_vector and q_vec is not None and hasattr(DocumentChunk.embedding, "cosine_distance"):
+            try:
+                candidates = (
+                    query.filter(DocumentChunk.embedding.isnot(None))
+                    .order_by(DocumentChunk.embedding.cosine_distance(q_vec))
+                    .limit(max(top_k * 5, 40))
+                    .all()
+                )
+            except Exception as exc:
+                logger.warning("pgvector_cosine_order_fallback", error=str(exc))
+                db.rollback()
+                candidates = query.all()
         else:
             candidates = query.all()
 

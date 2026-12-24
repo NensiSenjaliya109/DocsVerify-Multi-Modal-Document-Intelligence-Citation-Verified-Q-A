@@ -55,6 +55,10 @@ class EmbeddingVector(TypeDecorator):
     impl = JSON
     cache_ok = True
 
+    if HAS_PGVECTOR:
+        class comparator_factory(PGVector.comparator_factory):
+            """Expose pgvector operators (cosine_distance, l2_distance, etc.) on the ORM column."""
+
     def __init__(self, dim: int = EMBEDDING_DIM, **kwargs):
         super().__init__(**kwargs)
         self.dim = dim
